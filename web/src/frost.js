@@ -84,7 +84,9 @@ if (frAmt > 0.0) {
 
   const pulse = (toy) => {
     const it = items.get(toy)
-    if (it && it.t < 0) it.t = 0 // a new frost only once the last one has melted
+    if (!it || it.t >= 0) return false
+    it.t = 0
+    return true
   }
 
   const update = (dt) => {

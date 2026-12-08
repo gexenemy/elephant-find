@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { applyBlenderCamera } from './blenderCamera.js'
-import { gameRoot, params, prepareHybrid, prepareScene } from './sceneSetup.js'
+import { gameRoot, isTreeCanopy, params, prepareHybrid, prepareScene } from './sceneSetup.js'
 import { interactiveRoot, setupSnowGlobes } from './snowGlobe.js'
 import { setupTrains } from './train.js'
 import { setupOrnaments } from './ornament.js'
@@ -13,20 +13,68 @@ import { setupGlowCycles } from './glowCycle.js'
 import { setupCandies } from './candy.js'
 import { setupFrost } from './frost.js'
 import { setupBerryLights } from './berryLights.js'
+import { setupWebTechGlow } from './webTechGlow.js'
 import { setupGoldShimmer } from './goldShimmer.js'
 import { setupClocks } from './clock.js'
+import { setupClockDialLight } from './clockDialLight.js'
 import { setupIdleLoops } from './idleLoop.js'
+import { setupCatEyelids } from './catEyelids.js'
 import { setupFoundGlow } from './foundGlow.js'
 import { setupFireflies } from './fireflies.js'
 import { setupCandleBlow } from './candleBlow.js'
 import { setupLanternFlare } from './lanternFlare.js'
 import { setupFlameEscape } from './flameEscape.js'
+import { createSceneSounds } from './sceneSounds.js'
 
 export const GLB_URL = params.mode === 'hybrid' ? 'hybrid.glb' : 'finder_room.glb'
 const FOUND_GLOW = new THREE.Color(1.0, 0.78, 0.35)
 const GOLD_TMP = new THREE.Color()
+const SNOWFLAKE_ROOT = 'Tree_Flake13_Hang'
+const OUTLINE_STAR_ROOT = 'Tree_Star20_Hang'
+const HEART_ROOT = 'Tree_Heart_Hang'
+const CANDY_CRUNCH_VOLUME = 0.36
+const CANDY_CRUNCH_VARIANTS = [
+  { rate: 0.97, gain: 1.02 },
+  { rate: 0.99, gain: 0.95 },
+  { rate: 1.01, gain: 1.05 },
+  { rate: 1.03, gain: 0.98 },
+]
 
-export default function FinderScene({ onFound, onReady, frame }) {
+function usePropSound(scene, objectName, url, volume) {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!scene.getObjectByName(objectName)) return
+    const sound = new Audio(url)
+    sound.volume = volume
+    ref.current = sound
+    return () => {
+      sound.pause()
+      ref.current = null
+    }
+  }, [scene, objectName, url, volume])
+  return ref
+}
+
+function replayPropSound(sound) {
+  if (!sound) return
+  sound.currentTime = 0
+  sound.play().catch(error => console.warn('Prop sound:', sound.src, error))
+}
+
+function playCandyCrunch(sound, remaining) {
+  if (!sound) return
+  if (!remaining.length) remaining.push(...CANDY_CRUNCH_VARIANTS)
+  // Also avoid repeating the last bite when a fresh cane appears.
+  const choices = remaining.filter(({ rate }) => Math.abs(rate - sound.playbackRate) > 0.001)
+  const variant = choices[Math.floor(Math.random() * choices.length)]
+  remaining.splice(remaining.indexOf(variant), 1)
+  sound.preservesPitch = false
+  sound.playbackRate = variant.rate
+  sound.volume = CANDY_CRUNCH_VOLUME * variant.gain
+  replayPropSound(sound)
+}
+
+export default function FinderScene({ onFound, onReady, onPaintedPress, frame }) {
   // the 4th argument reports download progress to the start screen (intro.jsx)
   const gltf = useLoader(GLTFLoader, GLB_URL, undefined, reportProgress)
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
@@ -48,7 +96,14 @@ export default function FinderScene({ onFound, onReady, frame }) {
   const set = useThree((s) => s.set)
   const size = useThree((s) => s.size)
   const gl = useThree((s) => s.gl)
+  const [sceneSounds] = useState(createSceneSounds)
+  useEffect(() => () => sceneSounds.dispose(), [sceneSounds])
   const pops = useRef([])
+  const catMeow = usePropSound(gltf.scene, 'Window_Cat40_Root', 'sounds/cat_meow.mp3', 0.65)
+  const snowflakeChime = usePropSound(gltf.scene, SNOWFLAKE_ROOT, 'sounds/snowflake-ice.mp3', 0.9)
+  const starBell = usePropSound(gltf.scene, OUTLINE_STAR_ROOT, 'sounds/star-brass-bell.mp3', 0.23)
+  const heartbeat = usePropSound(gltf.scene, HEART_ROOT, 'sounds/heart-double-beat.mp3', 0.33)
+  const gingerbreadThread = usePropSound(gltf.scene, 'Tree_Gingerbread_Hang', 'sounds/gingerbread-thread.mp3', 0.7)
   // Little burst of falling sparkles for toys tagged with sparkle (the red ball on the tree), see sparkle.js
   const sparkles = useMemo(() => setupSparkles(gltf.scene), [gltf])
   // Heart on the tree: every click sends out a glowing heart-shaped aura in the next garland colour (aura.js)
@@ -60,16 +115,25 @@ export default function FinderScene({ onFound, onReady, frame }) {
   const glows = useMemo(() => (ornaments, setupGlowCycles(gltf.scene)), [gltf, ornaments])
   // Candy cane on the tree: eaten bite by bite, then a new one drops from the branches (candy.js)
   const candies = useMemo(() => setupCandies(gltf.scene, sparkles), [gltf, sparkles])
+  const candyCrunch = usePropSound(gltf.scene, 'Tree_Cane24_Hang', 'sounds/candy-crunch.mp3', CANDY_CRUNCH_VOLUME)
+  const remainingCrunchVariants = useRef([])
   // Red ball with the gold snowflake: a click frosts it over, then the frost melts (frost.js)
   const frosts = useMemo(() => setupFrost(gltf.scene), [gltf])
+  const frostCrackle = usePropSound(gltf.scene, 'Tree_Ball26_Hang', 'sounds/frost-crackle.mp3', 0.34)
   // Ball with holly: the berries light up and run round like a tiny garland (berryLights.js)
   const berries = useMemo(() => setupBerryLights(gltf.scene), [gltf])
+  const hollyBells = usePropSound(gltf.scene, 'Tree_Ball32_Hang', 'sounds/holly-bells.mp3', 0.27)
+  const webTech = useMemo(() => setupWebTechGlow(gltf.scene), [gltf])
+  const webTechChime = usePropSound(gltf.scene, 'Tree_WebTech', 'sounds/web-tech-glass.mp3', 0.42)
   // Golden pine cone: a band of golden light runs down it, golden pollen falls off (goldShimmer.js)
   const shimmers = useMemo(() => setupGoldShimmer(gltf.scene, camera), [gltf, camera])
+  const pineconeRustle = usePropSound(gltf.scene, 'Tree_Cone33_Hang', 'sounds/pinecone-rustle.mp3', 0.78)
   // Clock on the bookcase shelf: the hands show the computer's local time (clock.js)
   const clocks = useMemo(() => setupClocks(gltf.scene), [gltf])
+  const dialLight = useMemo(() => setupClockDialLight(gltf.scene), [gltf])
   // Cat on the windowsill: sleeps in a loop (breathing, tail), a click wakes it up for a while (idleLoop.js)
   const idles = useMemo(() => setupIdleLoops(gltf.scene, mixer, gltf.animations), [gltf, mixer])
+  const updateCatEyelids = useMemo(() => setupCatEyelids(gltf.scene), [gltf])
   // Found elephant: a light golden outline along its contour, follows it while it moves (foundGlow.js)
   const outlines = useMemo(() => setupFoundGlow(gltf.scene, camera, gl), [gltf, camera, gl])
   // Plant on the bookcase shelf: fireflies fly out of the leaves, circle round it and hide again (fireflies.js)
@@ -158,6 +222,7 @@ export default function FinderScene({ onFound, onReady, frame }) {
         action.setLoop(THREE.LoopOnce, 1)
         action.clampWhenFinished = true
         action.reset().play()
+        sceneSounds.playClip(clip.name)
       }
     } else {
       // Placeholder for elephants without their own animation: warm tint + small "pop".
@@ -180,22 +245,42 @@ export default function FinderScene({ onFound, onReady, frame }) {
   // With anim_repeat (gingerbread man on the tree: a twirl on its thread) every click replays the clips, but only
   // after the previous run has finished; such clips must end in the pose they start from.
   const playOnce = (toy) => {
-    if (toy.userData.candy && !candies.bite(toy)) return // gone / falling: nothing to bite
-    if (toy.userData.aura) auras.pulse(toy) // every click, even while the sway is still playing
-    if (toy.userData.glow_cycle) glows.pulse(toy) // every click: next colour
+    if (toy.userData.candy) {
+      if (!candies.bite(toy)) return
+      playCandyCrunch(candyCrunch.current, remainingCrunchVariants.current)
+    }
+    if (toy.userData.aura) {
+      auras.pulse(toy) // every click, even while the sway is still playing
+      if (toy.name === HEART_ROOT) replayPropSound(heartbeat.current)
+      if (toy.name === OUTLINE_STAR_ROOT) replayPropSound(starBell.current)
+    }
+    if (toy.userData.glow_cycle) {
+      glows.pulse(toy) // every click: next colour
+      if (toy.name === SNOWFLAKE_ROOT) replayPropSound(snowflakeChime.current)
+      if (toy.name === 'Tree_Ball19_Hang') sceneSounds.play(52)
+      if (toy.name === 'Tree_FlakeToy_Hang') sceneSounds.play(53)
+    }
     if (toy.userData.anim_repeat) {
       if (toy.userData.__actions?.some((a) => a.isRunning())) return
     } else if (toy.userData.played) return
     toy.userData.played = true
     toy.userData.__actions = []
     if (toy.userData.sparkle) sparkles.burst(toy)
-    if (toy.userData.frost) frosts.pulse(toy)
-    if (toy.userData.berry_lights) berries.pulse(toy)
-    if (toy.userData.gold_shimmer) shimmers.pulse(toy)
-    if (toy.userData.fireflies) fireflies.pulse(toy)
-    if (toy.userData.candle_blow) candles.pulse(toy)
+    if (toy.userData.frost && frosts.pulse(toy)) replayPropSound(frostCrackle.current)
+    if (toy.userData.berry_lights) {
+      const shouldSway = berries.pulse(toy)
+      replayPropSound(hollyBells.current)
+      if (!shouldSway) return
+    }
+    if (toy.userData.webtech_glow && webTech && !webTech.pulse(webTechChime.current)) return
+    if (toy.userData.gold_shimmer) {
+      shimmers.pulse(toy)
+      replayPropSound(pineconeRustle.current)
+    }
+    if (toy.userData.fireflies && fireflies.pulse(toy)) sceneSounds.play(26)
+    if (toy.userData.candle_blow && candles.pulse(toy)) sceneSounds.play(17)
     if (toy.userData.lantern_flare) lanterns.pulse(toy)
-    if (toy.userData.flame_escape) flameWalks.pulse(toy)
+    if (toy.userData.flame_escape && flameWalks.pulse(toy)) sceneSounds.play(24)
     const names = String(toy.userData.anim_on_click ?? '').split(',').map((n) => n.trim()).filter(Boolean)
     for (const n of names) {
       const clip = THREE.AnimationClip.findByName(gltf.animations, n)
@@ -205,12 +290,16 @@ export default function FinderScene({ onFound, onReady, frame }) {
       action.clampWhenFinished = true
       action.reset().play()
       toy.userData.__actions.push(action)
+      sceneSounds.playClip(clip.name)
+      if (clip.name === 'GingerTwirl') replayPropSound(gingerbreadThread.current)
     }
     if (toy.userData.anim_idle) idles.onPlay(toy)
+    if (toy.name === 'Window_Cat40_Root') replayPropSound(catMeow.current)
   }
 
   useFrame((state, dt) => {
     mixer.update(dt)
+    updateCatEyelids()
     idles.update()
     trains.update()
     ornaments.update()
@@ -220,9 +309,11 @@ export default function FinderScene({ onFound, onReady, frame }) {
     candies.update(dt)
     frosts.update(dt)
     berries.update(dt)
+    webTech?.update(dt)
     shimmers.update(dt)
     fireflies.update(dt)
     clocks.update()
+    dialLight?.update()
     // Candle flicker: a few incommensurate sines = soft, never-repeating breathing of the light and its halo.
     const t = state.clock.elapsedTime
     for (const g of globes) g.update(dt, t)
@@ -280,18 +371,31 @@ export default function FinderScene({ onFound, onReady, frame }) {
   const handlePointerDown = (e) => {
     e.stopPropagation()
     if (params.debug) console.log('click hits:', e.intersections.map((h) => h.object.name).join(', '))
+    const bowInFront = params.mode === 'hybrid' && e.intersections.find(({ object }) =>
+      !isTreeCanopy(object) && object.userData.hybrid_role !== 'shadow_catcher' &&
+      !gameRoot(object)?.userData.click_through)?.object.name === 'Gift31_Bow'
     for (const hit of e.intersections) {
+      if (bowInFront && isTreeCanopy(hit.object)) continue
       if (hit.object.userData.hybrid_role === 'shadow_catcher') continue // invisible proxy of the painted room
       const root = gameRoot(hit.object)
       if (root?.userData.click_through) continue
       if (root?.userData.game_role === 'hidden_target') markFound(root, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
-      else {
+      else if (hit.object.userData.hybrid_role === 'occluder') onPaintedPress(e.nativeEvent)
+      else if (!dialLight?.playIfHit(hit.object)) {
         const toy = interactiveRoot(hit.object) // decor one can play with (snow globe, wrapped teddy)
         if (toy?.userData.interactive === 'anim') playOnce(toy)
-        else if (toy) globes.find((g) => g.root === toy)?.shake()
+        else if (toy) {
+          const globe = globes.find((g) => g.root === toy)
+          if (globe) {
+            globe.shake()
+            sceneSounds.play(16)
+          }
+        }
       }
-      break
+      return
     }
+    // A ray through shadow catchers or transparent parts still reaches the painting.
+    onPaintedPress(e.nativeEvent)
   }
 
   return warm ? <primitive object={gltf.scene} onPointerDown={handlePointerDown} /> : null

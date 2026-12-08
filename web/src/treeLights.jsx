@@ -26,6 +26,34 @@ const CORE_R = 5.0 // bulb radius, painting px
 const GLOW_R = 30
 const SPILL_R = 86
 
+// Missing stretches in the painted wire, in background-image pixels.
+const WIRE_GAPS = [
+  [353, 318.3, 363, 320.0, 379, 320.4, 389, 319.9],
+  [373, 553.8, 382, 556.6, 398, 560.8, 408, 562.2],
+  [486, 567.0, 496, 566.9, 509, 565.9, 520, 564.8],
+]
+
+function drawWireRepairs(ctx, scale) {
+  ctx.save()
+  ctx.scale(scale, scale)
+  ctx.translate(-BOX.x0, -BOX.y0)
+  for (const [x, y, ax, ay, bx, by, endX, endY] of WIRE_GAPS) {
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.bezierCurveTo(ax, ay, bx, by, endX, endY)
+    for (const [width, color] of [[3.3, '140,112,62'], [1.65, '217,192,132']]) {
+      const stroke = ctx.createLinearGradient(x, y, endX, endY)
+      for (const [offset, opacity] of [[0, 0], [0.12, 1], [0.88, 1], [1, 0]]) {
+        stroke.addColorStop(offset, `rgba(${color},${opacity})`)
+      }
+      ctx.strokeStyle = stroke
+      ctx.lineWidth = width
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}
+
 const q = new URLSearchParams(window.location.search)
 export const MODE = ['mix', 'chase', 'flash', 'steady'].includes(q.get('lights')) ? q.get('lights') : 'chase'
 
@@ -113,6 +141,10 @@ export default function TreeLights({ frame }) {
     const g = gcv.getContext('2d')
     const c = ccv.getContext('2d')
     const k = s * dpr
+    const wire = document.createElement('canvas')
+    wire.width = ccv.width
+    wire.height = ccv.height
+    drawWireRepairs(wire.getContext('2d'), k)
     const sprites = PALETTE.map((col) => glowSprite(col))
     const intensity = makeIntensity(BULBS.length)
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -122,6 +154,7 @@ export default function TreeLights({ frame }) {
       const t = now / 1000
       g.clearRect(0, 0, gcv.width, gcv.height)
       c.clearRect(0, 0, ccv.width, ccv.height)
+      c.drawImage(wire, 0, 0)
       g.globalCompositeOperation = 'lighter' // colours of neighbouring bulbs add up on the needles
       for (let i = 0; i < BULBS.length; i++) {
         const [bx, by] = BULBS[i]

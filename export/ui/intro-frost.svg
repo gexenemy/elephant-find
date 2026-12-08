@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="64" viewBox="0 0 300 64">
+  <defs>
+    <path id="arm" d="M0 0V-19 M-4-15l4 4 4-4 M-5.8-10.5 0-5l5.8-5.5"/>
+    <g id="crystal" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#arm"/>
+      <use href="#arm" transform="rotate(60)"/>
+      <use href="#arm" transform="rotate(120)"/>
+      <use href="#arm" transform="rotate(180)"/>
+      <use href="#arm" transform="rotate(240)"/>
+      <use href="#arm" transform="rotate(300)"/>
+    </g>
+    <path id="star" d="M0-6.5Q.65-.95 5 0 .65.95 0 6.5-.65.95-5 0-.65-.95 0-6.5Z"/>
+  </defs>
+  <use href="#crystal" transform="translate(48 32)" color="#fff4cc"/>
+  <use href="#crystal" transform="translate(177 35) scale(.83)" color="#ffe185"/>
+  <use href="#crystal" transform="translate(255 21) rotate(15) scale(.52)" color="#fff1bc"/>
+  <g fill="#fff3c1">
+    <use href="#star" transform="translate(11 22) scale(.65)"/>
+    <use href="#star" transform="translate(97 43)"/>
+    <use href="#star" transform="translate(133 17) scale(.7)"/>
+    <use href="#star" transform="translate(222 41) scale(.86)"/>
+    <use href="#star" transform="translate(285 31) scale(.55)"/>
+  </g>
+  <g fill="#ffdf80">
+    <use href="#star" transform="translate(77 16) scale(.55)"/>
+    <use href="#star" transform="translate(119 35) scale(.38)"/>
+    <use href="#star" transform="translate(207 15) scale(.5)"/>
+    <use href="#star" transform="translate(269 49) scale(.48)"/>
+  </g>
+  <g fill="#fff2b6" opacity=".8">
+    <circle cx="7" cy="47" r=".9"/><circle cx="23" cy="36" r="1.15"/>
+    <circle cx="64" cy="50" r=".85"/><circle cx="88" cy="31" r="1.25"/>
+    <circle cx="108" cy="18" r=".85"/><circle cx="139" cy="48" r="1.2"/>
+    <circle cx="150" cy="27" r=".75"/><circle cx="194" cy="21" r="1"/>
+    <circle cx="209" cy="48" r=".8"/><circle cx="238" cy="28" r="1.15"/>
+    <circle cx="248" cy="47" r=".85"/><circle cx="290" cy="13" r="1"/>
+  </g>
+</svg>

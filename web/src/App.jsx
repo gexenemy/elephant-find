@@ -8,15 +8,26 @@ import { params } from './sceneSetup.js'
 import { buildReport } from './debugReport.js'
 import { toggleFullscreen, useFrameLayout } from './frameLayout.js'
 import WindowSnow, { snowEnabled } from './windowSnow.jsx'
+import WindowFrost from './WindowFrost.jsx'
 import TreeLights from './treeLights.jsx'
 import FireplaceFire, { fireEnabled } from './fireplaceFire.jsx'
 import RewardCard from './rewardCard.jsx'
 import FoundFx from './foundFx.jsx'
 import Intro from './intro.jsx'
+import BullfinchPicture from './BullfinchPicture.jsx'
+import CottagePicture from './CottagePicture.jsx'
+import BookcaseSurprises from './BookcaseSurprises.jsx'
 import FoundPanel from './foundPanel.jsx'
 import './fontTest.js' // test: one font for all live text (?font=off = original fonts, Shift+F = next)
-import './mittenCursor.js' // knitted-mitten cursor with stars (?cursor=0 = ordinary cursor)
+import { showFoundStitch } from './mittenCursor.js'
 import { CARDS, CardReveal, CardViewer } from './cards.jsx'
+import { createCardMusic } from './cardMusic.js'
+
+const MUSIC_TRACKS = [
+  'music/aaron-kenny-christmas-village.mp3',
+  'music/jingle-punks-deck-the-halls-instrumental.mp3',
+]
+const MUSIC_VOLUME = 0.25
 
 // With post-processing the tone mapping runs as the last effect (after bloom), not in the renderer.
 const POST_TONE_MAPPINGS = {
@@ -34,6 +45,67 @@ const TONE_MAPPINGS = {
 }
 
 export default function App() {
+  const music = useRef(null)
+  const [fanfarePlaying, setFanfarePlaying] = useState(false)
+  const controlClick = useRef(null)
+  function playControlClick() {
+    const sound = controlClick.current
+    sound.currentTime = 0
+    sound.play().catch(error => {
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.warn('Button click:', error)
+    })
+  }
+  const [musicMuted, setMusicMuted] = useState(() => {
+    try { return localStorage.getItem('finder.musicMuted') === 'true' }
+    catch { return false }
+  })
+  const musicAction = musicMuted ? 'Включить фоновую музыку' : 'Выключить фоновую музыку'
+  function toggleMusic() {
+    playControlClick()
+    const muted = !musicMuted
+    setMusicMuted(muted)
+    try { localStorage.setItem('finder.musicMuted', String(muted)) }
+    catch { /* The toggle still works when storage is unavailable. */ }
+  }
+  const [track, setTrack] = useState(0)
+  const background = useRef(null)
+  const books = useRef(null)
+  const pressBooks = useCallback(event => books.current?.press(event), [])
+  useEffect(() => { music.current.volume = MUSIC_VOLUME }, [])
+  useEffect(() => {
+    const audio = music.current
+    const from = audio.volume
+    const to = fanfarePlaying ? MUSIC_VOLUME * 0.18 : MUSIC_VOLUME
+    if (from === to) return
+    const start = performance.now()
+    const duration = fanfarePlaying ? 240 : 650
+    let frame
+    function fade(now) {
+      const t = Math.max(0, Math.min(1, (now - start) / duration))
+      audio.volume = from + (to - from) * t
+      if (t < 1) frame = requestAnimationFrame(fade)
+    }
+    frame = requestAnimationFrame(fade)
+    return () => cancelAnimationFrame(frame)
+  }, [fanfarePlaying])
+  const playMusic = useCallback(() => {
+    const audio = music.current
+    if (!audio || !audio.paused) return
+    audio.play().catch(error => {
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.warn(error)
+    })
+  }, [])
+  useEffect(() => {
+    playMusic()
+  }, [playMusic, track])
+  useEffect(() => {
+    window.addEventListener('click', playMusic, true)
+    window.addEventListener('keydown', playMusic, true)
+    return () => {
+      window.removeEventListener('click', playMusic, true)
+      window.removeEventListener('keydown', playMusic, true)
+    }
+  }, [playMusic])
   const [ready, setReady] = useState(null)
   const [found, setFound] = useState([])
   const [report, setReport] = useState(null)
@@ -49,14 +121,34 @@ export default function App() {
   const foundCount = useRef(0) // finds so far (each elephant is found only once: FinderScene checks found)
   const [lastFound, setLastFound] = useState(null) // { id } of the latest find: the drawer comes up and lights it
   const [cardWait, setCardWait] = useState(0) // cards waiting for their elephant's animation
-  const [reveal, setReveal] = useState(null) // { id, at }: card shown after a find (cards.jsx)
+  const [cardsToReveal, setCardsToReveal] = useState([])
+  const reveal = cardsToReveal[0]
+  const [cardMusic] = useState(createCardMusic)
+  useEffect(() => {
+    // Unlock the instrument on a gesture, before the elephant finishes its animation.
+    window.addEventListener('click', cardMusic.prepare, { once: true, capture: true })
+    window.addEventListener('keydown', cardMusic.prepare, { once: true, capture: true })
+    return () => {
+      window.removeEventListener('click', cardMusic.prepare, true)
+      window.removeEventListener('keydown', cardMusic.prepare, true)
+      cardMusic.dispose()
+    }
+  }, [cardMusic])
+  useEffect(() => {
+    if (reveal) cardMusic.play('reveal')
+  }, [cardMusic, reveal])
   const [viewCard, setViewCard] = useState(null) // id of the card opened from the drawer
   const onFound = useCallback((t, at, showTime = 0) => {
     const id = t.userData.target_id
+    showFoundStitch()
     // the card comes only after the elephant's own animation has played to the end (+ a short pause)
     if (CARDS[id]) {
+      cardMusic.prepare()
       setCardWait((n) => n + 1) // the reward for the last elephant waits for its card too
-      setTimeout(() => { setCardWait((n) => n - 1); setReveal({ id, at }) }, Math.max(700, showTime * 1000 + 450))
+      setTimeout(() => {
+        setCardWait(n => n - 1)
+        setCardsToReveal(queue => [...queue, { id, at }])
+      }, Math.max(700, showTime * 1000 + 450))
     }
     else setLastFound({ id })
     // the burst is started outside the state updater: React StrictMode runs updaters twice (two bursts in dev)
@@ -64,7 +156,7 @@ export default function App() {
     const n = foundCount.current
     setFound((f) => [...f, t.userData.target_id])
     if (at) setTimeout(() => fx.current?.burst(at.x, at.y, n, totalRef.current, at.box), 0)
-  }, [])
+  }, [cardMusic])
   // reward: the greeting card once every elephant is found (rewardCard.jsx); ?reward=1 previews it
   const [reward, setReward] = useState(false)
   const [started, setStarted] = useState(false) // start screen passed (intro.jsx)
@@ -88,6 +180,11 @@ export default function App() {
   }, [])
 
   const [isFull, setIsFull] = useState(!!document.fullscreenElement)
+  const fullscreenAction = isFull ? 'Вернуться в окно' : 'На весь экран'
+  function handleFullscreenClick() {
+    toggleFullscreen()
+    playControlClick()
+  }
   useEffect(() => {
     const on = () => setIsFull(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', on)
@@ -95,7 +192,7 @@ export default function App() {
   }, [])
 
   const hybrid = params.mode === 'hybrid'
-  const BG = 'bg_room_wide.jpg'
+  const BG = 'bg_room_bullfinch.webp'
   // The frame is 16:9 (painting) or 3:2 (full-3D render); see frameLayout.js for how it fills the window.
   // Painting mode: full width, pinned to the top, only the bottom may be cut (computeTopFitLayout).
   const frame = useFrameLayout(hybrid ? 16 / 9 : 3 / 2, params.maxCrop, hybrid ? params.maxBottomCrop : null)
@@ -103,13 +200,20 @@ export default function App() {
   totalRef.current = total
   const allFound = !!ready && total > 0 && found.length >= total
   useEffect(() => {
+    if (allFound) cardMusic.prepareReward()
+  }, [allFound, cardMusic])
+  useEffect(() => {
+    if (reward && !rewardSeen) return cardMusic.playReward(setFanfarePlaying)
+  }, [reward, rewardSeen, cardMusic])
+  useEffect(() => {
     if (!ready) return
     ready.showReward = () => setReward(true) // for testing from the console
     if (started && new URLSearchParams(window.location.search).get('reward') === '1') {
+      cardMusic.prepareReward()
       const id = setTimeout(() => setReward(true), 1200)
       return () => clearTimeout(id)
     }
-  }, [ready, started])
+  }, [ready, started, cardMusic])
   useEffect(() => {
     if (!allFound || rewardSeen || reveal || cardWait) return
     const id = setTimeout(() => setReward(true), 1800) // let the last elephant finish its little show
@@ -117,20 +221,27 @@ export default function App() {
   }, [allFound, rewardSeen, reveal, cardWait])
   return (
     <div className={hybrid ? 'viewport top' : 'viewport'}>
+      <audio ref={music} src={MUSIC_TRACKS[track]} muted={musicMuted} preload="none"
+        onEnded={() => setTrack(index => (index + 1) % MUSIC_TRACKS.length)} />
+      <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
       {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
       {hybrid && <div className="backdrop" style={{ backgroundImage: `url(${BG})` }} />}
       <div className="stage" style={{ width: frame.vw, height: frame.vh }}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
-          {hybrid && <img className="bg" src={BG} alt="" draggable={false} />}
+          {hybrid && <img ref={background} className="bg" src={BG} alt="" draggable={false} />}
+          {hybrid && ready && started && !reveal && !viewCard && !reward &&
+            <BookcaseSurprises ref={books} frame={frame} background={background} />}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
-          {hybrid && snowEnabled && <WindowSnow frame={frame} />}
+          {hybrid && snowEnabled && <WindowSnow frame={frame} interactive={!!ready && started} />}
+          {hybrid && ready && started && !reveal && !viewCard && !reward && <WindowFrost frame={frame} />}
           {/* live multicoloured garland on the tree (painted bulbs removed from the bg by tools/garland_off.py) */}
           {hybrid && <TreeLights frame={frame} />}
           {/* live fire (on by default, ?fire=0 = off) in the painted fireplace - swaying flame, rising tongues, sparks, breathing light */}
-          {hybrid && fireEnabled && <FireplaceFire frame={frame} />}
+          {hybrid && fireEnabled && <FireplaceFire frame={frame} interactive={!!ready && started} />}
           {showRef && <img className="ref" src={hybrid ? '/__ref/renders/hybrid_composite_wide.png' : '/__ref/renders/render_main.png'} alt="" />}
         </div>
         <Canvas
+          onPointerMissed={hybrid ? pressBooks : undefined}
           shadows={params.shadows && (hybrid ? 'percentage' : true)} // hybrid: PCF with a wide radius = soft shadows, closer to Cycles on the painting
           dpr={[1, 2]}
           gl={{ alpha: hybrid }} // hybrid: transparent canvas over the painted room
@@ -140,7 +251,7 @@ export default function App() {
           }}
         >
           <Suspense fallback={null}>
-            <FinderScene onReady={onReady} onFound={onFound} frame={frame} />
+            <FinderScene onReady={onReady} onFound={onFound} onPaintedPress={pressBooks} frame={frame} />
           </Suspense>
           {params.bloom && (
             <EffectComposer multisampling={4} ref={(c) => (window.__composer = c)}>
@@ -155,6 +266,10 @@ export default function App() {
             </EffectComposer>
           )}
         </Canvas>
+        {hybrid && ready && started && <>
+          <BullfinchPicture frame={frame} background={background} />
+          <CottagePicture frame={frame} />
+        </>}
         {!ready && <div className="loading">Загрузка сцены…</div>}
         {ready && (
           <div className="hud hud-plaque" title={`Найдено слонов: ${found.length} из ${total}`}>
@@ -171,9 +286,15 @@ export default function App() {
         {rewardSeen && !reward && (
           <button className="reward-again" onClick={() => setReward(true)}>🎁 Открытка</button>
         )}
-        {!isFull && (
-          <button className="fullscreen" onClick={toggleFullscreen} title="На весь экран (F)">⛶</button>
-        )}
+        <div className="game-controls">
+          <button onClick={toggleMusic} aria-label="Фоновая музыка"
+            aria-pressed={!musicMuted} title={musicAction}>
+            <img src={musicMuted ? 'ui/music-off.webp' : 'ui/music-on.webp'} alt="" draggable={false} />
+          </button>
+          <button onClick={handleFullscreenClick} aria-label={fullscreenAction} title={`${fullscreenAction} (F)`}>
+            <img src={isFull ? 'ui/fullscreen-exit.webp' : 'ui/fullscreen.webp'} alt="" draggable={false} />
+          </button>
+        </div>
         {report && (
           <div className="debug">
             {(hybrid ? 'режим: рисунок + 3D\n' : '') + 'R — наложить рендер Blender, F — весь экран\n' + `кадр ${Math.round(frame.fw)}×${Math.round(frame.fh)}, видно ${Math.round(frame.vw)}×${Math.round(frame.vh)} (обрезано ${Math.round((1 - frame.vw / frame.fw) * 100)}% / ${Math.round((1 - frame.vh / frame.fh) * 100)}%)\n`}
@@ -186,7 +307,11 @@ export default function App() {
       {ready && <FoundPanel found={found} total={total} last={lastFound} onOpenCard={setViewCard} pinned={!!viewCard} />}
       {reveal && (
         <CardReveal key={reveal.id} id={reveal.id} at={reveal.at}
-          onFly={() => setLastFound({ id: reveal.id, delay: 1150 })} onDone={() => setReveal(null)} />
+          onFly={() => {
+            cardMusic.play('fly')
+            setLastFound({ id: reveal.id, delay: 1150, onLand: () => cardMusic.play('land') })
+          }}
+          onDone={() => setCardsToReveal(queue => queue.slice(1))} />
       )}
       {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
       <FoundFx ref={fx} />

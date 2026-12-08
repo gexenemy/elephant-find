@@ -87,10 +87,10 @@ export function setupCandies(scene, sparkles) {
 
   scene.userData.__candies = items // for checks from the browser console
 
-  // returns false while the cane is gone / falling (the click is ignored)
+  // The final bite is consumed even while the last visible fragment is fading out.
   const bite = (toy) => {
     const it = items.get(toy)
-    if (!it || it.phase !== 'idle') return false
+    if (!it || it.phase !== 'idle' || it.eaten >= it.bites) return false
     it.eaten++
     it.target = it.eaten >= it.bites ? 1.05 : it.eaten * it.step
     const at = it.mesh.localToWorld(it.fronts[Math.min(it.eaten, it.bites)].clone())

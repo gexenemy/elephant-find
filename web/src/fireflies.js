@@ -65,7 +65,7 @@ export function setupFireflies(scene) {
 
   const pulse = (toy) => {
     const it = items.get(toy)
-    if (!it || it.t < it.life + it.delay) return // the swarm is still out
+    if (!it || it.t < it.life + it.delay) return false // the swarm is still out
     const { R, c } = it
     it.t = 0
     it.flies.forEach((f, i) => {
@@ -82,6 +82,7 @@ export function setupFireflies(scene) {
       f.lag = i * 0.06 // they leave one after another
       f.size = SIZE * rnd(0.8, 1.15)
     })
+    return true
   }
 
   const orbit = (it, f, t) => {

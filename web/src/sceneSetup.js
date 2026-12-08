@@ -31,6 +31,8 @@ export const params = (() => {
 export function gameRoot(obj) {
   for (let o = obj; o; o = o.parent) {
     if (o.userData?.game_role === 'hidden_target' || o.userData?.click_through) return o
+    // Only the engine and the elephant's carriage count. Other cars block a click like ordinary scenery.
+    if (o.userData?.train_car && o.name !== 'Train_Loco' && o.name !== 'Train_Car') return null
   }
   return null
 }
@@ -104,6 +106,10 @@ export function prepareScene(scene) {
  *  - occluder:       writes depth only, so painted things in front (tree, tablecloth, fireplace) hide 3D objects
  *  - shadow_catcher: invisible, shows only the shadows 3D objects cast onto the painted floor, shelves, walls
  */
+export function isTreeCanopy(mesh) {
+  return mesh.name === 'Tree_Branches' || mesh.name === 'Tree_Foliage' || mesh.name === 'Tree_PaintedBranch06'
+}
+
 export function prepareHybrid(scene) {
   if (scene.userData.__hybrid) return
   const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false })
@@ -115,6 +121,9 @@ export function prepareHybrid(scene) {
   scene.updateMatrixWorld(true)
   const flicker = [] // candle light + its halo: gently flickering in FinderScene's frame loop
   meshes.forEach((o) => {
+    // The tall gift sits in front of the painted needles. Draw the ribbon
+    // before the canopy's depth mask, retaining normal depth against other gifts.
+    if (o.name === 'Gift31_Bow') o.renderOrder = -2
     if (o.userData.glow) {
       flicker.push({ obj: makeGlowSprite(o), base: o.userData.glow_opacity ?? 0.5, kind: 'glow' })
       return
@@ -183,7 +192,7 @@ export function prepareHybrid(scene) {
     const role = o.userData.hybrid_role ?? o.parent?.userData.hybrid_role
     if (role === 'occluder') {
       o.material = depthOnly
-      o.renderOrder = -1 // fill the depth buffer before anything visible is drawn
+      o.renderOrder = isTreeCanopy(o) ? -1 : -3
       o.castShadow = o.receiveShadow = false
     } else if (role === 'shadow_catcher') {
       o.material = catcher
@@ -193,7 +202,7 @@ export function prepareHybrid(scene) {
       // makes painted surfaces occlude like in Cycles (e.g. the front lip of the shelf hides the bottom of the boat).
       const twin = new THREE.Mesh(o.geometry, depthOnly)
       twin.name = `${o.name}_Depth`
-      twin.renderOrder = -1
+      twin.renderOrder = -3
       twin.raycast = () => {} // clicks keep treating catchers as see-through
       o.add(twin)
     } else if (o.material?.transparent) {

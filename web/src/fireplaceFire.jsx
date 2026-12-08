@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { IMG_W, IMG_H, FIRE_BOX, GLOW_BOX, loadFireAssets, drawFire, drawGlow } from './fireCore.js'
 
 /**
@@ -12,9 +12,15 @@ import { IMG_W, IMG_H, FIRE_BOX, GLOW_BOX, loadFireAssets, drawFire, drawGlow } 
  */
 export const fireEnabled = new URLSearchParams(window.location.search).get('fire') !== '0' // on by default; ?fire=0 = the painted still fire
 
-export default function FireplaceFire({ frame }) {
+// Both areas use the same painting coordinates as the live flames.
+const ROAST_BOX = { x0: 1230, y0: 352, x1: 1630, y1: 672 }
+const FLAME_HIT = { x0: 1225, y0: 402, x1: 1427, y1: 602 }
+
+export default function FireplaceFire({ frame, interactive }) {
   const glowRef = useRef(null)
   const fireRef = useRef(null)
+  const sizzleRef = useRef(null)
+  const [roasting, setRoasting] = useState(false)
 
   const s = Math.max(frame.fw / IMG_W, frame.fh / IMG_H)
   const offX = (frame.fw - IMG_W * s) / 2
@@ -53,10 +59,38 @@ export default function FireplaceFire({ frame }) {
     return () => { dead = true; cancelAnimationFrame(raf) }
   }, [s])
 
+  useEffect(() => {
+    const sound = sizzleRef.current
+    sound.volume = 0.45
+    return () => sound.pause()
+  }, [])
+
+  function startRoast() {
+    if (roasting) return
+    setRoasting(true)
+    const sound = sizzleRef.current
+    // The track's quiet lead-in matches the first 24% of hearth-brown.
+    sound.currentTime = 0
+    sound.play().catch(error => {
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.warn('Marshmallow sizzle:', error)
+    })
+  }
+
   return (
     <>
+      <audio ref={sizzleRef} src="sounds/marshmallow-sizzle.mp3" preload="auto" />
       <canvas ref={glowRef} className="fire-glow" style={{ ...rect(GLOW_BOX), mixBlendMode: 'screen' }} />
       <canvas ref={fireRef} className="fire-flames" style={rect(FIRE_BOX)} />
+      <div className="hearth-roast" aria-hidden="true" style={rect(ROAST_BOX)}>
+        <div className={roasting ? 'hearth-skewer roasting' : 'hearth-skewer'}
+          onAnimationEnd={event => {
+            if (event.target === event.currentTarget) setRoasting(false)
+          }}>
+          <span className="hearth-crust" />
+        </div>
+      </div>
+      {interactive && <button type="button" className="hearth-hit" aria-label="Поджарить маршмеллоу"
+        style={{ ...rect(FLAME_HIT), pointerEvents: 'auto' }} onClick={startRoast} />}
     </>
   )
 }

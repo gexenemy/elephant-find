@@ -264,9 +264,12 @@ export function CardReveal({ id, at, onFly, onDone }) {
       { transform: 'translate(0, .5%) scale(.985) rotateY(-4deg) rotateZ(-.6deg)', offset: 0.86 },
       { transform: 'none', opacity: 1 },
     ], { duration: 1500, easing: 'cubic-bezier(.22,.72,.26,1)', fill: 'both' })
-    a.onfinish = () => setPhase('hold')
-    const t = setTimeout(() => fly(), 1500 + 2600)
-    return () => { clearTimeout(t); a.cancel() }
+    let holdTimer
+    a.onfinish = () => {
+      setPhase('hold')
+      holdTimer = setTimeout(fly, 2600)
+    }
+    return () => { clearTimeout(holdTimer); a.cancel() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fly = () => {

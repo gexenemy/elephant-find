@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { prepareSleighMotion } from './sleighMotion.js'
+import { BOX, PANES, windowGlassLayout } from './windowGlass.js'
 
 /**
  * Light snow behind the window glass of the painted room, glinting in the moonlight.
@@ -8,26 +10,12 @@ import { useEffect, useRef } from 'react'
  * so they pass behind the window bars. Pane quads come from tools/window_moon.py (same numbers).
  * URL: ?snow=0 turns it off, ?snowN=85 sets the number of flakes.
  *
- * Click on the painted moon: it lights up with a soft glow and shakes off a
- * flurry of bright moonlit snow that falls down through the window. Every click = a new flurry.
- * The click is caught on window level (pointerdown), so 3D objects need not cover the moon.
+ * A click on the moon sends the painted sleigh across the upper panes.
  */
-const IMG_W = 1917
-const IMG_H = 1080
-const PANES = [
-  [[36.7, 81.4], [109.4, 98.4], [109.3, 217.6], [36.6, 204.6]],
-  [[117.7, 101.4], [180.4, 116.4], [179.3, 228.6], [117.6, 218.6]],
-  [[37.7, 215.4], [107.4, 226.4], [110.4, 342.6], [38.6, 339.6]],
-  [[117.7, 228.4], [178.3, 236.4], [179.3, 345.6], [118.7, 343.6]],
-  [[36.8, 352.5], [109.3, 353.4], [110.3, 490.6], [36.6, 495.6]],
-  [[117.7, 353.4], [179.3, 355.4], [182.3, 483.6], [117.7, 490.6]],
-]
 const MOON = [150, 158] // moon centre in the painting
-const MOON_R = 20 // painted moon radius, painting px
 const MOON_HIT = 27 // click radius
-const BURST_N = 55 // flakes per click
-const MAX_BURST = 320
-const BOX = { x0: 34, y0: 78, x1: 186, y1: 498 } // window glass bounding box (painting px)
+const FLIGHT_SECONDS = 4.6
+const SLEIGH_WIDTH = 77 // painting pixels
 
 const q = new URLSearchParams(window.location.search)
 export const snowEnabled = q.get('snow') !== '0'
@@ -35,28 +23,24 @@ const COUNT = Math.max(0, Number(q.get('snowN') ?? 85))
 
 const rnd = (a, b) => a + Math.random() * (b - a)
 
-// a flake shaken off the moon: born on the disc (more on its lower half), first pushed out and down, then it
-// falls faster than the ordinary snow, sways and glints in the moonlight; lives until it leaves the window
-function moonFlake(delay) {
-  const a = rnd(0, Math.PI * 2)
-  const rr = MOON_R * Math.sqrt(Math.random()) * 0.9
-  const dx = Math.cos(a), dy = Math.abs(Math.sin(a)) * 0.6 + 0.4 // biased downwards
-  const depth = Math.random()
-  return {
-    delay,
-    age: 0,
-    x: MOON[0] + Math.cos(a) * rr,
-    y: MOON[1] + Math.sin(a) * rr * 0.8 + 4,
-    vx: dx * rnd(8, 26),
-    vy: dy * rnd(6, 22),
-    vt: rnd(34, 62) * (0.75 + 0.5 * depth), // terminal fall speed, px/s
-    r: 0.9 + depth * 1.5,
-    sway: rnd(1.5, 4.5),
-    sw: rnd(0.3, 0.9),
-    ph: rnd(0, Math.PI * 2),
-    tw: rnd(1.2, 3.2),
-    tph: rnd(0, Math.PI * 2),
+function drawSleigh(ctx, image, drawMovingTeam, progress, k, reduce) {
+  // Start and finish fully behind the jambs. The arc crests just left of the moon.
+  const radius = SLEIGH_WIDTH / 2
+  const x = reduce ? MOON[0] : BOX.x0 - radius + progress * (BOX.x1 - BOX.x0 + SLEIGH_WIDTH)
+  const u = (x - 37) / (180 - 37)
+  const y = 176 - 10 * u - 62 * u * (1 - u)
+  const height = SLEIGH_WIDTH * image.naturalHeight / image.naturalWidth
+  ctx.save()
+  ctx.translate((x - BOX.x0) * k, (y - BOX.y0) * k)
+  ctx.scale(k, k)
+  if (reduce) {
+    ctx.globalAlpha = Math.min(1, progress * 6, (1 - progress) * 6)
+    ctx.drawImage(image, -radius, -height / 2, SLEIGH_WIDTH, height)
+  } else {
+    ctx.rotate(0.45 * Math.atan((-72 + 124 * u) / 143))
+    drawMovingTeam(ctx, progress * FLIGHT_SECONDS, SLEIGH_WIDTH)
   }
+  ctx.restore()
 }
 
 function newFlake(atTop) {
@@ -76,20 +60,31 @@ function newFlake(atTop) {
   }
 }
 
-export default function WindowSnow({ frame }) {
+export default function WindowSnow({ frame, interactive }) {
   const ref = useRef(null)
   const flakes = useRef(null)
   if (!flakes.current) flakes.current = Array.from({ length: COUNT }, () => newFlake(false))
-  const burst = useRef({ flakes: [], glows: [] }) // moon click: falling flurry + glow pulses
+  const sleigh = useRef(null)
+  const drawMovingTeam = useRef(null)
+  const bells = useRef(null)
+  const flightStart = useRef(null)
+  useEffect(() => {
+    const sound = bells.current
+    return () => sound.pause()
+  }, [])
 
-  // painting px -> frame px (the .bg image uses object-fit: cover)
-  const s = Math.max(frame.fw / IMG_W, frame.fh / IMG_H)
-  const offX = (frame.fw - IMG_W * s) / 2
-  const offY = (frame.fh - IMG_H * s) / 2
-  const left = offX + BOX.x0 * s
-  const top = offY + BOX.y0 * s
-  const w = (BOX.x1 - BOX.x0) * s
-  const h = (BOX.y1 - BOX.y0) * s
+  function launch() {
+    if (flightStart.current !== null || !sleigh.current?.naturalWidth) return
+    drawMovingTeam.current ??= prepareSleighMotion(sleigh.current)
+    flightStart.current = performance.now()
+    const sound = bells.current
+    sound.currentTime = 0
+    sound.play().catch(error => {
+      if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') console.warn('Sleigh bells:', error)
+    })
+  }
+
+  const { s, offX, offY, left, top, w, h } = windowGlassLayout(frame)
 
   useEffect(() => {
     const cv = ref.current
@@ -106,21 +101,6 @@ export default function WindowSnow({ frame }) {
       clip.closePath()
     }
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const B = burst.current
-
-    // click on the painted moon (the canvas itself ignores pointer events; its rect = the window box)
-    const onDown = (e) => {
-      const rc = cv.getBoundingClientRect()
-      if (!rc.width) return
-      const px = BOX.x0 + ((e.clientX - rc.left) / rc.width) * (BOX.x1 - BOX.x0)
-      const py = BOX.y0 + ((e.clientY - rc.top) / rc.height) * (BOX.y1 - BOX.y0)
-      if (Math.hypot(px - MOON[0], py - MOON[1]) > MOON_HIT) return
-      B.glows.push({ t: 0 })
-      if (reduce) return
-      for (let i = 0; i < BURST_N; i++) B.flakes.push(moonFlake(Math.pow(Math.random(), 1.6) * 1.3))
-      if (B.flakes.length > MAX_BURST) B.flakes.splice(0, B.flakes.length - MAX_BURST)
-    }
-    window.addEventListener('pointerdown', onDown)
     let raf = 0
     let last = performance.now()
 
@@ -131,58 +111,10 @@ export default function WindowSnow({ frame }) {
       ctx.clearRect(0, 0, cv.width, cv.height)
       ctx.save()
       ctx.clip(clip)
-      // moon glow: swells quickly, fades slowly (soft, low intensity; the outgoing ring was removed 23.11)
-      B.glows = B.glows.filter((g) => (g.t += dt) < 3)
-      if (B.glows.length) {
-        ctx.globalCompositeOperation = 'lighter'
-        const mx = (MOON[0] - BOX.x0) * k
-        const my = (MOON[1] - BOX.y0) * k
-        for (const g of B.glows) {
-          const up = Math.min(1, g.t / 0.18)
-          const I = up * up * Math.exp(-Math.max(0, g.t - 0.18) / 0.8)
-          let gr = ctx.createRadialGradient(mx, my, MOON_R * 0.6 * k, mx, my, (MOON_R + 34 + 18 * up) * k)
-          gr.addColorStop(0, `rgba(255,246,214,${(0.34 * I).toFixed(3)})`)
-          gr.addColorStop(0.35, `rgba(220,232,255,${(0.13 * I).toFixed(3)})`)
-          gr.addColorStop(1, 'rgba(180,205,255,0)')
-          ctx.fillStyle = gr
-          ctx.fillRect(mx - 80 * k, my - 80 * k, 160 * k, 160 * k)
-        }
-        ctx.globalCompositeOperation = 'source-over'
-      }
-      // flurry shaken off the moon
-      B.flakes = B.flakes.filter((f) => f.y < BOX.y1 + 6)
-      for (const f of B.flakes) {
-        if (f.delay > 0) { f.delay -= dt; continue }
-        f.age += dt
-        const drag = Math.exp(-2.2 * dt)
-        f.vx *= drag
-        f.vy = f.vt + (f.vy - f.vt) * Math.exp(-1.4 * dt) // eases into its fall speed
-        f.x += f.vx * dt
-        f.y += f.vy * dt
-        const x = f.x + Math.sin(t * f.sw * 2 * Math.PI + f.ph) * f.sway * Math.min(1, f.age)
-        const dm = Math.hypot(x - MOON[0], f.y - MOON[1])
-        const moon = Math.exp(-dm / 90)
-        const tw = Math.sin(t * f.tw * 2 * Math.PI + f.tph)
-        const glint = Math.pow(Math.max(0, tw), 10) * (0.5 + 0.5 * moon)
-        const fadeIn = Math.min(1, f.age / 0.15)
-        const fadeOut = Math.min(1, (BOX.y1 + 6 - f.y) / 40)
-        const alpha = Math.min(1, (0.7 + 0.3 * tw) * (0.8 + 0.4 * moon) * fadeIn * fadeOut + glint * 0.5)
-        const cx = (x - BOX.x0) * k
-        const cy = (f.y - BOX.y0) * k
-        const r = f.r * k * (1 + glint * 0.4)
-        ctx.fillStyle = `rgba(${Math.round(235 + 20 * moon)},${Math.round(242 + 8 * moon)},255,${alpha.toFixed(3)})`
-        ctx.beginPath()
-        ctx.arc(cx, cy, Math.max(r, 0.5), 0, Math.PI * 2)
-        ctx.fill()
-        if (glint > 0.2 && f.r > 1.0) {
-          const L = r * (2.2 + 3.5 * glint)
-          ctx.strokeStyle = `rgba(255,250,235,${(glint * 0.8 * fadeOut).toFixed(3)})`
-          ctx.lineWidth = Math.max(0.6, 0.35 * k)
-          ctx.beginPath()
-          ctx.moveTo(cx - L, cy); ctx.lineTo(cx + L, cy)
-          ctx.moveTo(cx, cy - L); ctx.lineTo(cx, cy + L)
-          ctx.stroke()
-        }
+      if (flightStart.current !== null) {
+        const progress = (now - flightStart.current) / (1000 * FLIGHT_SECONDS)
+        if (progress >= 1) flightStart.current = null
+        else drawSleigh(ctx, sleigh.current, drawMovingTeam.current, Math.max(0, progress), k, reduce)
       }
       for (const f of flakes.current) {
         if (!reduce) {
@@ -225,15 +157,22 @@ export default function WindowSnow({ frame }) {
     raf = requestAnimationFrame(draw)
     return () => {
       cancelAnimationFrame(raf)
-      window.removeEventListener('pointerdown', onDown)
     }
   }, [w, h, s])
 
-  return (
+  return <>
+    <img ref={sleigh} hidden alt="" src="ui/santa-sleigh.webp" />
+    <audio ref={bells} preload="auto" src="sounds/santa-flight.mp3" />
+    {interactive && <button aria-label="Позвать Санту" onClick={launch} style={{
+      position: 'absolute', zIndex: 1, pointerEvents: 'auto', cursor: 'pointer',
+      background: 'transparent', border: 0, padding: 0, borderRadius: '50%',
+      left: offX + (MOON[0] - MOON_HIT) * s, top: offY + (MOON[1] - MOON_HIT) * s,
+      width: MOON_HIT * 2 * s, height: MOON_HIT * 2 * s,
+    }} />}
     <canvas
       ref={ref}
       className="window-snow"
       style={{ position: 'absolute', left, top, width: w, height: h, pointerEvents: 'none' }}
     />
-  )
+  </>
 }

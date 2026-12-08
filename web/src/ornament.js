@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { applyBlenderCamera } from './blenderCamera.js'
 import { BULBS, PALETTE, bulbLevel } from './treeLights.jsx'
 
 /**
@@ -53,41 +54,67 @@ function getGlintTexture() {
   return glintTexture
 }
 
+const ornamentSystems = new WeakMap()
+
 export function setupOrnaments(scene, gl, camera) {
+  if (ornamentSystems.has(scene)) return ornamentSystems.get(scene)
   const items = []
   let env = null
   scene.updateMatrixWorld(true)
+  if (!camera) return { items, update() {} }
+  const paintingCamera = camera.clone(false)
+  paintingCamera.matrixWorld.copy(camera.matrixWorld)
+  paintingCamera.matrixWorldInverse.copy(camera.matrixWorld).invert()
+  applyBlenderCamera(paintingCamera, 1917, 1080)
   scene.traverse((root) => {
     const d = root.userData
-    if (!d?.glass_ornament || d.__ornament || !camera) return
-    d.__ornament = true
-    env ??= roomEnvironment(gl)
-    root.traverse((o) => {
-      if (!o.isMesh) return
-      o.material = o.material.clone()
-      o.material.envMap = env
-      if (/Glass/.test(o.material.name)) {
-        o.material.envMapIntensity = 0.7 // more than this washes out the elephant mirrored in the ball
-        // a glass ball is never black: it glows a little with its own colour (and with the elephant in it)
-        o.material.emissiveMap = o.material.map
-        o.material.emissive = new THREE.Color(1, 1, 1)
-        o.material.emissiveIntensity = 0.5
-      } else o.material.envMapIntensity = 1.2
-      o.castShadow = false
-    })
-    // centre of the ball in world space: Blender (x, y, z) -> glTF (x, z, -y)
-    const bc = d.ball_center ?? [0, 0, 0]
-    const centre = root.localToWorld(new THREE.Vector3(bc[0], bc[2], -bc[1]))
-    const R = d.ball_radius ?? 0.06
+    const glass = d.glass_ornament
+    const paintedBall = root.isMesh && (/^Tree_Ball\d*$/.test(root.name) || root.name === 'Tree_WebTech')
+    if (!glass && !paintedBall) return
+    if (glass) {
+      env ??= roomEnvironment(gl)
+      root.traverse((o) => {
+        if (!o.isMesh) return
+        o.material = o.material.clone()
+        o.material.envMap = env
+        if (/Glass/.test(o.material.name)) {
+          o.material.envMapIntensity = 0.7 // more than this washes out the elephant mirrored in the ball
+          // a glass ball is never black: it glows a little with its own colour (and with the elephant in it)
+          o.material.emissiveMap = o.material.map
+          o.material.emissive = new THREE.Color(1, 1, 1)
+          o.material.emissiveIntensity = 0.5
+        } else o.material.envMapIntensity = 1.2
+        o.castShadow = false
+      })
+    }
+    const local = new THREE.Vector3()
+    let radius
+    if (glass) {
+      const [x, y, z] = d.ball_center
+      local.set(x, z, -y)
+      radius = d.ball_radius
+    } else {
+      root.geometry.computeBoundingBox()
+      const box = root.geometry.boundingBox
+      radius = (box.max.x - box.min.x) / 2
+      box.getCenter(local)
+      local.y = box.min.y + radius // exclude the cap and hanging loop
+    }
+    const centre = root.localToWorld(local.clone())
+    const R = radius * root.getWorldScale(new THREE.Vector3()).x
+    const roughness = glass ? 0 : root.material.roughness
+    const strength = glass ? 0.8 : root.name === 'Tree_WebTech' ? 0.22 : 0.65 * (1 - roughness)
     const view = new THREE.Vector3()
     camera.getWorldPosition(view)
     view.sub(centre).normalize()
     // the bulbs closest to the ball in the painting
-    const [cx, cy] = d.px_center
+    const projected = centre.clone().project(paintingCamera)
+    const cx = (projected.x + 1) * 1917 / 2
+    const cy = (1 - projected.y) * 1080 / 2
     const near = BULBS.map((b, i) => ({ i, dx: b[0] - cx, dy: b[1] - cy }))
       .map((b) => ({ ...b, dist: Math.hypot(b.dx, b.dy) }))
       .sort((a, b) => a.dist - b.dist)
-      .slice(0, N_GLINTS)
+      .slice(0, glass ? N_GLINTS : 4)
     const dMin = near[0].dist
     const glints = near.map((b) => {
       // mirror ball: a light in direction L shows where the normal is halfway between L and the view direction.
@@ -105,10 +132,10 @@ export function setupOrnaments(scene, gl, camera) {
       sp.position.copy(centre).addScaledVector(n, R * 1.01) // re-placed every frame in update(): the ball may swing
       scene.add(sp)
       // nearer bulbs: bigger and brighter reflections
-      const k = THREE.MathUtils.clamp(dMin / b.dist, 0.35, 1)
-      return { sp, i: b.i, k, n, size: R * (0.34 + 0.3 * k) }
+      const k = THREE.MathUtils.clamp(dMin / Math.max(0.001, b.dist), 0.35, 1)
+      return { sp, i: b.i, k, n, size: R * (0.34 + 0.3 * k + roughness * 0.45) }
     })
-    items.push({ root, glints, R, local: new THREE.Vector3(bc[0], bc[2], -bc[1]) })
+    items.push({ root, glints, R, local, strength })
   })
 
   const c = new THREE.Vector3()
@@ -120,11 +147,13 @@ export function setupOrnaments(scene, gl, camera) {
       for (const g of it.glints) {
         const I = bulbLevel(g.i, t)
         g.sp.position.copy(c).addScaledVector(g.n, it.R * 1.01)
-        g.sp.material.opacity = Math.min(1, (0.1 + 0.9 * I) * (0.45 + 0.55 * g.k) * 0.8)
+        g.sp.material.opacity = Math.min(1, (0.1 + 0.9 * I) * (0.45 + 0.55 * g.k) * it.strength)
         g.sp.scale.setScalar(g.size * (0.75 + 0.35 * Math.min(I, 1.4)))
       }
     }
   }
   update()
-  return { items, update }
+  const system = { items, update }
+  ornamentSystems.set(scene, system)
+  return system
 }

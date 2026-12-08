@@ -1,103 +1,100 @@
 import * as THREE from 'three'
 import { PALETTE } from './treeLights.jsx'
+import patternUrl from './hollyPattern.png'
 
-/**
- * "Berry lights" (Blender: custom property berry_lights on the toy's root; the red-and-cream ball with holly, 22.11).
- * The mesh's emissiveMap is a mask of the little red holly berries (textures/T_Ball32_Berries.png). Idle: dark.
- * Click → the berries light up like a tiny garland in the colours of the tree garland (PALETTE: red, green, blue,
- * amber, violet, yellow — by sectors round the ball, so each berry cluster gets its own colour): two spots of light
- * run round the ball (around its vertical axis, through the berries), speeding up; then every berry flashes at once
- * and the glow fades out. (First version was all deep red: under the AgX tone mapping bright red washes out to pink.)
- * Done in the material: a shader patch multiplies the emissive by a running wave of the angle round the ball.
- * Blender props used: berry_center ([x, y, z] of the ball centre in the mesh's own Blender axes).
- */
-const RAMP = 0.3 // s to light up
-const RUN = 2.3 // s of running lights
-const FLASH = 0.22 // s all berries flare
-const FADE = 0.9 // s to go dark
-const SECTORS = 12 // colour sectors round the ball (PALETTE repeats twice)
-const PEAK = 1.6 // emissive at the top of a running spot (>1 → bloom halo)
-const FLARE = 2.0 // emissive of the final flash
-const PAL = PALETTE.map((c) => new THREE.Color(c[0] / 255, c[1] / 255, c[2] / 255).convertSRGBToLinear())
+// The mask wraps around the body in its own coordinates. Its three channels
+// follow the original painted greenery, berries and gilding respectively.
+const colours = PALETTE.map(([r, g, b]) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace))
+const END = 3.8
 
 export function setupBerryLights(scene) {
   const items = new Map()
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   scene.traverse((root) => {
-    if (!root.userData?.berry_lights || items.has(root)) return
-    if (root.userData.__berryItem) { items.set(root, root.userData.__berryItem); return } // React may set up twice
+    if (!root.userData?.berry_lights) return
+    if (root.userData.__berryItem) {
+      items.set(root, root.userData.__berryItem)
+      return
+    }
+    const pattern = new THREE.TextureLoader().load(patternUrl)
+    pattern.wrapS = THREE.RepeatWrapping
     const uniforms = {
-      uLevel: { value: 0 }, uSteady: { value: 0 }, uPhase: { value: 0 }, uCenter: { value: new THREE.Vector3() },
-      uPal: { value: PAL.map((c) => new THREE.Vector3(c.r, c.g, c.b)) },
+      uPattern: { value: pattern }, uCenter: { value: new THREE.Vector3() },
+      uPal: { value: colours }, uLevel: { value: 0 }, uTime: { value: 0 }, uMotion: { value: 1 },
     }
     root.traverse((o) => {
       if (!o.isMesh || !o.material?.emissiveMap) return
-      const c = o.userData.berry_center ?? root.userData.berry_center ?? [0, 0, 0]
-      uniforms.uCenter.value.set(c[0], c[2], -c[1]) // Blender (x, y, z) -> glTF (x, z, -y)
+      const [x, y, z] = o.userData.berry_center ?? root.userData.berry_center ?? [0, 0, 0]
+      uniforms.uCenter.value.set(x, z, -y)
       const mat = o.material.clone()
-      mat.emissive = new THREE.Color(1, 1, 1)
-      mat.emissiveIntensity = 1
-      mat.onBeforeCompile = (sh) => {
-        Object.assign(sh.uniforms, uniforms)
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vBlPos;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlPos = position;')
-        sh.fragmentShader = sh.fragmentShader
+      mat.emissive.set(0)
+      mat.emissiveMap = null
+      mat.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms)
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 hollyPosition;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nhollyPosition = position;')
+        shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>
-uniform float uLevel; uniform float uSteady; uniform float uPhase; uniform vec3 uCenter; uniform vec3 uPal[${PAL.length}];
-varying vec3 vBlPos;`)
+            varying vec3 hollyPosition;
+            uniform sampler2D uPattern;
+            uniform vec3 uCenter, uPal[${colours.length}];
+            uniform float uLevel, uTime, uMotion;`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-{
-  vec3 q = vBlPos - uCenter;
-  float a = atan(q.x, q.z);                            // 0 = the side facing the camera
-  float wave = pow(0.5 + 0.5 * cos(2.0 * a - uPhase), 6.0); // two spots of light running round
-  int sec = int(floor((a + PI) / (2.0 * PI) * ${SECTORS}.0)) % ${PAL.length};
-  vec3 col = uPal[0];
-  for (int i = 1; i < ${PAL.length}; i++) if (i == sec) col = uPal[i];
-  totalEmissiveRadiance *= col * uLevel * mix(wave, 1.0, uSteady);
-}`)
+            if (uLevel > 0.0) {
+              vec3 q = hollyPosition - uCenter;
+              float angle = atan(q.x, q.z);
+              vec2 uv = vec2(angle / (2.0 * PI) + 0.5, (q.y + 0.05) / 0.10);
+              vec3 paint = texture2D(uPattern, uv).rgb;
+              vec3 spill = texture2D(uPattern, uv, 1.5).rgb;
+
+              // From the front sprig the light travels both ways along the belt.
+              // Once it has reached a stroke, that stroke stays lit until the fade.
+              float travel = abs(angle) / PI + 0.17 * abs(q.y / 0.05);
+              float front = uTime - travel;
+              float leaves = mix(1.0, smoothstep(0.10, 0.49, front), uMotion);
+              float gold = mix(1.0, smoothstep(0.40, 0.93, front), uMotion);
+              float berries = mix(1.0, smoothstep(-0.15, 0.18, front), uMotion);
+              float glint = uMotion * exp(-12.0 * abs(front - 0.73));
+
+              // Keep the little garland colours on the berries. Its highlights
+              // roll over the surface while the leaves and trim remain readable.
+              int sector = int(floor(fract(uv.x + 1.0 / 24.0) * 12.0));
+              vec3 tint = uPal[sector % ${colours.length}];
+              float twinkle = mix(0.5, 0.5 + 0.5 * cos(2.0 * angle - 5.0 * uTime), uMotion);
+              vec3 leafLight = vec3(0.45, 3.8, 1.12) * leaves;
+              vec3 berryLight = (vec3(0.58, 0.23, 0.08) + 4.7 * tint) * berries * (0.78 + 0.4 * twinkle);
+              vec3 goldLight = (vec3(5.1, 2.45, 0.43) + vec3(2.5, 2.0, 1.1) * glint) * gold;
+              vec3 ink = paint + 0.14 * spill;
+              totalEmissiveRadiance += uLevel * (ink.r * leafLight + ink.g * berryLight + ink.b * goldLight);
+            }`)
       }
-      mat.customProgramCacheKey = () => 'berryLights'
+      mat.customProgramCacheKey = () => 'hollyPatternLights'
       o.material = mat
     })
-    const item = { root, uniforms, t: -1 }
+    const item = { uniforms, t: -1 }
     Object.defineProperty(root.userData, '__berryItem', { value: item, enumerable: false })
     items.set(root, item)
   })
 
   const pulse = (toy) => {
-    const it = items.get(toy)
-    if (it) it.t = 0 // a click restarts the show
+    const item = items.get(toy)
+    if (!item) return true
+    item.t = 0
+    return !motion.matches
   }
-
   const update = (dt) => {
-    for (const it of items.values()) {
-      if (it.t < 0) continue
-      it.t += dt
-      const t = it.t
-      const u = it.uniforms
-      const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x) }
-      // running: speeds up from 0.6 to 1.6 turns/s of the pattern
-      const speed = 2 * Math.PI * (0.6 + 1.0 * sm(t / RUN))
-      u.uPhase.value += speed * dt * 2.0
-      const T1 = RAMP + RUN
-      if (t < T1) {
-        u.uLevel.value = PEAK * sm(t / RAMP)
-        u.uSteady.value = 0.12 * sm(t / RAMP) // the other berries glow faintly between the spots
-      } else if (t < T1 + FLASH) {
-        const k = sm((t - T1) / FLASH)
-        u.uLevel.value = PEAK + (FLARE - PEAK) * k
-        u.uSteady.value = 0.12 + 0.88 * k
-      } else if (t < T1 + FLASH + FADE) {
-        const k = (t - T1 - FLASH) / FADE
-        u.uLevel.value = FLARE * (1 - k) ** 2
-        u.uSteady.value = 1
-      } else {
-        it.t = -1
-        u.uLevel.value = 0
-        u.uSteady.value = 0
-      }
+    for (const item of items.values()) {
+      if (item.t < 0) continue
+      item.t += dt
+      const { t, uniforms } = item
+      uniforms.uTime.value = t
+      uniforms.uMotion.value = motion.matches ? 0 : 1
+      uniforms.uLevel.value = THREE.MathUtils.smoothstep(t, 0, motion.matches ? 0.45 : 0.18) *
+        (1 - THREE.MathUtils.smoothstep(t, 2.65, END))
+      if (t >= END) item.t = -1
     }
   }
-  scene.userData.__berries = items // for checks from the browser console
+  scene.userData.__berries = items
   return { pulse, update }
 }

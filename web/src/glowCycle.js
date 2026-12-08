@@ -7,7 +7,7 @@ import { PALETTE } from './treeLights.jsx'
  * The toy starts unlit. Every click lights the pattern in the NEXT garland colour (treeLights.jsx PALETTE: red,
  * green, blue, amber, purple, yellow, then round again): a bright flash that settles to a steady glow, plus a soft
  * halo of that colour around the toy. The colour crossfades from the previous one and stays until the next click.
- * glow_center (local, Blender axes) and glow_radius (m) place the halo.
+ * glow_center (local, Blender axes) and glow_radius (m) place the halo. glow_strength scales the pattern's emission.
  *
  * glow_flash = '#rrggbb' (cream ball with the golden star): a one-shot mode instead of the colour cycle — every click
  * the pattern flares up in that one warm colour with its halo and then fades out completely in ~2 s.
@@ -54,14 +54,15 @@ export function setupGlowCycles(scene) {
     halo.visible = false
     root.add(halo)
     const flash = root.userData.glow_flash ? new THREE.Color(root.userData.glow_flash) : null
-    items.set(root, { meshes, halo, next: 0, t: Infinity, colour: new THREE.Color(), target: null, lit: 0, flash })
+    const strength = root.userData.glow_strength ?? 1
+    items.set(root, { meshes, halo, strength, next: 0, t: Infinity, colour: new THREE.Color(), target: null, lit: 0, flash })
   })
 
   // The material may be swapped after setup (ornament.js clones it): always work on the current one.
   const setEmissive = (it, colour, intensity) => {
     for (const m of it.meshes) {
       m.material.emissive.copy(colour)
-      m.material.emissiveIntensity = intensity
+      m.material.emissiveIntensity = intensity * it.strength
     }
   }
   for (const it of items.values()) setEmissive(it, it.colour, 0) // unlit until the first click

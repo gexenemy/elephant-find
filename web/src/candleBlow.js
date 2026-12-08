@@ -69,9 +69,10 @@ export function setupCandleBlow(scene) {
 
   const pulse = (toy) => {
     const it = items.get(toy)
-    if (!it || it.t < LIFE) return
+    if (!it || it.t < LIFE) return false
     it.t = 0
     it.side = Math.random() < 0.5 ? -1 : 1
+    return true
   }
 
   // flame size factor and light factor over time

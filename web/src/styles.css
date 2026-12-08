@@ -1,4 +1,5 @@
 html, body, #root { margin: 0; height: 100%; background: #05070d; color: #f3e9d8; font-family: system-ui, sans-serif; }
+#root :focus-visible { outline: none; }
 .viewport { position: fixed; inset: 0; display: grid; place-items: center; }
 /* painting mode: only the bottom of the frame may be cut (frameLayout.js); a window taller than the frame centres it vertically */
 .viewport.top { place-items: start center; align-content: center; }
@@ -8,11 +9,39 @@ html, body { overflow: hidden; }
 .stage canvas { display: block; }
 /* The whole frame (may stick out of the stage by up to ?crop); the painting and the reference overlay live in it */
 .frame { position: absolute; pointer-events: none; }
+.window-frost, .window-frost-trail {
+  position: absolute;
+  pointer-events: none;
+}
+.window-frost {
+  visibility: hidden;
+  --frost-mask: radial-gradient(circle var(--frost-radius, 0px) at var(--frost-x, 0px) var(--frost-y, 0px),
+    #000 0% 40%, rgba(0,0,0,.76) 60%, rgba(0,0,0,.38) 76%, rgba(0,0,0,.10) 89%, transparent 100%);
+  -webkit-mask-image: var(--frost-mask);
+  mask-image: var(--frost-mask);
+}
 /* Fills the rest of the window with a blurred, darkened copy of the painting instead of black bars */
 .backdrop { position: fixed; inset: -60px; background: center / cover no-repeat; filter: blur(30px) brightness(.45) saturate(1.1); }
-.fullscreen { position: absolute; right: 12px; bottom: 12px; width: 38px; height: 38px; border: 0; border-radius: 8px;
-  background: rgba(5,7,13,.55); color: #f3e9d8; font-size: 20px; cursor: pointer; opacity: .7; }
-.fullscreen:hover { opacity: 1; }
+.game-controls { position: absolute; right: 12px; bottom: 12px; z-index: 35; display: flex; align-items: center; gap: 8px; }
+.game-controls button { position: relative; width: 38px; height: 38px; border: 0; padding: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.game-controls button img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.game-controls button::after {
+  content: ''; position: absolute; inset: 1px; border-radius: 31%; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 2px 1px rgba(255, 227, 155, .65), 0 0 5px 1px rgba(255, 185, 65, .42);
+}
+.game-controls button img, .game-controls button::after {
+  transition: transform 150ms cubic-bezier(.23, 1, .32, 1), opacity 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .game-controls button:hover::after { opacity: 1; }
+}
+.game-controls button:active img, .game-controls button:active::after {
+  transform: translateY(1px) scale(.96); transition-duration: 100ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-controls button:active img, .game-controls button:active::after { transform: none; }
+  .game-controls button:active img { opacity: .84; }
+}
 .hud { position: absolute; top: 12px; left: 12px; padding: 6px 12px; border-radius: 8px; background: rgba(5,7,13,.6); font-size: 15px; pointer-events: none; }
 .ref { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; pointer-events: none; }
 .debug { position: absolute; right: 8px; top: 8px; max-height: calc(100% - 16px); overflow: auto; width: 360px; padding: 8px 10px;
@@ -20,6 +49,42 @@ html, body { overflow: hidden; }
 .ok { color: #8fd18f } .bad { color: #ff8a80 }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; }
 .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; pointer-events: none; }
+
+/* The skewer enters from behind the curved edge of the painted table. */
+.hearth-roast {
+  --roast-time: 5.2s;
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 86% 67%, 74% 69.5%, 61% 72%, 51% 76%,
+    42% 79.5%, 33% 84%, 25% 88%, 18% 94%, 13% 100%, 0 100%);
+}
+.hearth-skewer, .hearth-crust {
+  background: url('/fire/marshmallow.webp') center top / 100% 200% no-repeat;
+}
+.hearth-skewer {
+  position: absolute; left: 20%; top: 15.3%; width: 73%; aspect-ratio: 640 / 82;
+  transform-origin: 8% 50%; transform: rotate(41deg); opacity: 0;
+}
+.hearth-crust { position: absolute; inset: 0; background-position: center bottom; opacity: 0; }
+.hearth-skewer.roasting { animation: hearth-roast var(--roast-time) ease-in-out both; }
+.hearth-skewer.roasting .hearth-crust { animation: hearth-brown var(--roast-time) ease-in-out both; }
+@keyframes hearth-roast {
+  0%, 100% { transform: translate(66%, 550%) rotate(46deg); opacity: 0; }
+  6%, 94% { opacity: 1; }
+  20% { transform: translate(0, -12%) rotate(43deg); }
+  31% { transform: translate(0, 5%) rotate(40deg); }
+  50% { transform: translate(-1%, 2%) rotate(42deg); }
+  68% { transform: translate(0, 6%) rotate(40deg); }
+  80% { transform: translate(1%, -12%) rotate(43deg); }
+}
+@keyframes hearth-brown { 0%, 24% { opacity: 0; } 76%, 100% { opacity: 1; } }
+.hearth-hit {
+  z-index: 1; background: transparent; padding: 0; border: 0; cursor: pointer;
+  clip-path: polygon(1% 72%, 8% 49%, 14% 30%, 25% 42%, 32% 17%, 45% 3%, 56% 0,
+    66% 21%, 77% 12%, 83% 36%, 95% 47%, 99% 74%, 94% 91%, 65% 99%, 23% 99%, 5% 90%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hearth-skewer.roasting { animation-name: hearth-roast-still; }
+}
+@keyframes hearth-roast-still { 0%, 100% { opacity: 0; } 14%, 84% { opacity: 1; } }
 
 /* ---------- reward: the greeting card when every elephant is found (rewardCard.jsx) ---------- */
 .reward { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto 1fr auto; justify-items: center;
@@ -134,30 +199,32 @@ html, body { overflow: hidden; }
 @keyframes intro-dot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
 /* --p (0..1) and --dur are set from intro.jsx; fill and train share the same transform transition = always in step */
 .intro-bar { position: relative; width: var(--bw); aspect-ratio: 1600 / 239; animation: intro-fade .8s ease .35s both;
-  --p: 0; --dur: .5s; --ease: linear; }
+  --p: 0; --dur: .5s; --ease: linear; --wagon-offset: calc(var(--bw) * .129); }
 .intro-bar > img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
 /* inner track of the bar picture: x 8.15–91.7 %, y 38.1–84.4 % */
 .intro-track { position: absolute; left: 8.3%; right: 8.4%; top: 38.6%; bottom: 16%; border-radius: 999px; overflow: hidden;
   transform: translateZ(0); }
 .intro-fill { position: absolute; inset: 0; border-radius: 999px; overflow: hidden; will-change: transform;
   transform: translateX(calc((var(--p) - 1) * 100%)); transition: transform var(--dur) var(--ease);
-  background: linear-gradient(180deg, #fff6c8 0%, #ffd863 30%, #f4ae2c 70%, #c9761a 100%);
-  box-shadow: inset 0 0 1.2vh rgba(255,250,220,.75); }
-.intro-flakes { position: absolute; top: 0; bottom: 0; left: calc(var(--bw) * -.55); right: 0; opacity: .75; will-change: transform;
-  animation: intro-flakes 6s linear infinite;
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'%3E%3Cg stroke='%23fffbe8' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M0-9V9M-7.8-4.5 7.8 4.5M-7.8 4.5 7.8-4.5'/%3E%3C/g%3E%3C/svg%3E"),
-    radial-gradient(circle, rgba(255,255,255,.95) 0 1px, transparent 2px),
-    radial-gradient(circle, rgba(255,255,240,.8) 0 .8px, transparent 1.8px);
-  background-size: calc(var(--bw) * .055) 62%, calc(var(--bw) * .0275) 46%, calc(var(--bw) * .11) 71%;
-  background-position: 0 50%, 7px 20%, 19px 80%; background-repeat: repeat-x, repeat, repeat; }
-@keyframes intro-flakes { from { transform: translateX(0); } to { transform: translateX(calc(var(--bw) * .55)); } }
-.intro-edge { position: absolute; right: 0; top: -20%; bottom: -20%; width: calc(var(--bw) * .05);
-  background: radial-gradient(ellipse at 100% 50%, rgba(255,255,240,.95), rgba(255,230,150,.35) 45%, transparent 70%); }
+  background: linear-gradient(180deg, #ffe998, #f8bc51 12%, #ed9e2f 38%, #d5861d 68%, #d98b22 86%, #ffcf5b 98%, #ffedac);
+  box-shadow: inset 0 0 .55vh rgba(255,221,128,.72); }
+/* Cancel the fill's slide so the passing train reveals the pattern in place. */
+.intro-flakes { position: absolute; inset: 0;
+  transform: translateX(calc((1 - var(--p)) * 100%)); transition: transform var(--dur) var(--ease);
+  background: url('/ui/intro-frost.svg') left center / auto 100% repeat-x; }
+/* The warm core sits at the coupling on the last carriage and tapers back along the track. */
+.intro-edge { position: absolute; inset-block: 0; right: calc(var(--wagon-offset) - var(--bw) * .025); width: calc(var(--bw) * .21);
+  background: radial-gradient(ellipse 32% 60% at 87% 55%, #fff3a4, transparent),
+    radial-gradient(ellipse 88% 110% at 88% 55%, #ffdf64 12%, rgba(255,202,54,.68) 48%, transparent 100%); }
+.intro-edge::before, .intro-edge::after { content: ''; position: absolute; inset: 0;
+  background: url('/ui/intro-sparks.svg') center / 100% 100% no-repeat;
+  animation: intro-sparkle 2.2s ease-in-out infinite alternate; }
+.intro-edge::after { inset: 13% 5% 7% 21%; transform: scaleY(-1); animation-duration: 1.6s; animation-delay: -.9s; }
+@keyframes intro-sparkle { from { opacity: .38; } to { opacity: 1; } }
 /* rail = the track's width; translateX(p * 100%) puts the engine's front exactly on the edge of the fill */
 .intro-rail { position: absolute; left: 8.3%; right: 8.4%; bottom: 15%; height: 0; pointer-events: none; will-change: transform;
   transform: translateX(calc(var(--p) * 100%)); transition: transform var(--dur) var(--ease); }
-.intro-train { position: absolute; bottom: 0; left: 0; width: calc(var(--bw) * .15); margin-left: calc(var(--bw) * -.129);
+.intro-train { position: absolute; bottom: 0; left: 0; width: calc(var(--bw) * .15); margin-left: calc(0px - var(--wagon-offset));
   animation: intro-fade .8s ease .5s both; }
 .intro-train img { display: block; width: 100%; height: auto; animation: intro-chug .42s ease-in-out infinite; transform-origin: 50% 100%;
   filter: drop-shadow(0 .6vh .8vh rgba(0,0,0,.45)); will-change: transform; }
@@ -197,7 +264,8 @@ html, body { overflow: hidden; }
 @keyframes intro-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes intro-pop { 0% { transform: scale(.85); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .intro-logo, .intro-train img, .puff, .intro-flakes, .intro-start, .intro-start::after, .intro-snow i { animation: none !important; }
+  .intro-logo, .intro-train img, .puff, .intro-start, .intro-start::after, .intro-snow i { animation: none !important; }
+  .intro-edge::before, .intro-edge::after { animation: none; opacity: .68; }
   .intro-snow { display: none; }
 }
 
@@ -226,20 +294,15 @@ html, body { overflow: hidden; }
 
 /* ---------- bottom drawer «Найденные слоны» (foundPanel.jsx) ---------- */
 :root { --fpw: min(94vw, 1180px, 190vh); }
-/* trigger strip: only under the drawer itself (its width), from the garland line of the hidden drawer down */
-.fpanel-hot { position: fixed; left: 50%; bottom: 0; width: var(--fpw); transform: translateX(-50%);
-  height: calc(var(--fpw) * 419 / 2154 * .18); z-index: 29; }
 .fpanel { position: fixed; left: 50%; bottom: 0; z-index: 30; width: var(--fpw); aspect-ratio: 2154 / 419;
   transform: translate(-50%, 61%); transition: transform .5s cubic-bezier(.2,.8,.2,1); cursor: pointer;
   filter: drop-shadow(0 -4px 14px rgba(0,0,0,.5)); }
-.fpanel.open { transform: translate(-50%, -2%); cursor: default; }
+.fpanel.open { transform: translate(-50%, 0); cursor: default; }
 .fpanel.pinned { z-index: 46; } /* over the card viewer (z 45) while one of its cards is open */
-/* hidden drawer: its peeking bow and title do not catch the mouse - only the trigger strip does */
+/* Only the title plate receives clicks while the drawer is closed. */
 .fpanel:not(.open) { pointer-events: none; }
 /* ...except the title plate: a click on it opens the drawer (foundPanel.jsx, .fpanel-tab) */
-.fpanel-tab { position: absolute; left: 33.5%; width: 33%; top: 13.5%; height: 25%; z-index: 3; pointer-events: auto; cursor: pointer; border-radius: 1.2vh; }
-.fpanel.open .fpanel-tab { cursor: default; }
-.fullscreen { z-index: 35; }
+.fpanel-tab { padding: 0; border: 0; background: transparent; position: absolute; left: 33.5%; width: 33%; top: 13.5%; height: 25%; z-index: 3; pointer-events: auto; cursor: pointer; border-radius: 1.2vh; }
 .fpanel > img { display: block; width: 100%; height: 100%; user-select: none; }
 .fslot { position: absolute; border-radius: 12%; pointer-events: none; }
 .fslot.found { background: radial-gradient(ellipse at 50% 45%, rgba(255,214,120,.55), rgba(190,110,30,.35) 55%, rgba(90,40,10,.15) 80%);
@@ -345,22 +408,55 @@ html, body { overflow: hidden; }
 
 /* ---------- custom cursor: knitted mitten (mittenCursor.js; ?cursor=0 = the ordinary cursor) ---------- */
 html.mc-on, html.mc-on * { cursor: none !important; }
-.mc { position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; will-change: transform; transition: opacity .15s; }
+.mc { position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; will-change: transform; transition: opacity .15s;
+  filter: drop-shadow(0 2px 3px rgba(20,6,0,.45)); }
 .mc.mc-hidden { opacity: 0; }
-.mc-press { position: absolute; inset: 0; }
-.mc-f { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; filter: drop-shadow(0 2px 3px rgba(20,6,0,.45)); }
-.mc-f2, .mc-f3 { opacity: 0; }
-/* the soft star at the tip that pulses while the mouse stands still */
-.mc-idle { position: absolute; z-index: 2; width: 0; height: 0; opacity: 0; transition: opacity .6s ease; mix-blend-mode: screen; }
-.mc.mc-still .mc-idle { opacity: 1; }
-.mc-idle i { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px;
-  background:
-    linear-gradient(90deg, transparent 0 44%, rgba(255,250,225,.95) 49.5% 50.5%, transparent 56% 100%) center / 100% 10% no-repeat,
-    linear-gradient(0deg, transparent 0 44%, rgba(255,250,225,.95) 49.5% 50.5%, transparent 56% 100%) center / 10% 100% no-repeat,
-    radial-gradient(circle, rgba(255,248,220,.95) 0 8%, rgba(255,205,100,.55) 22%, rgba(255,190,70,0) 55%);
-  animation: mc-pulse 1.8s ease-in-out infinite; }
-@keyframes mc-pulse {
-  0%, 100% { transform: scale(.62) rotate(0deg); opacity: .55; }
-  50% { transform: scale(1.05) rotate(12deg); opacity: 1; } }
+.mc-pose, .mc-heat { position: absolute; inset: 0; pointer-events: none; }
+.mc-pose {
+  transform-origin: var(--mc-pivot);
+  transform: perspective(165px) rotate(0deg) rotateY(0deg) rotateX(0deg);
+  transition: transform 230ms cubic-bezier(.23, 1, .32, 1);
+}
+.mc-heat {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+  --lit-wool: radial-gradient(ellipse 42% 34% at var(--mc-lit-edge, 36% 45%), #000 16%, rgba(0,0,0,.85) 47%, transparent 100%);
+  -webkit-mask-image: var(--lit-wool);
+  mask-image: var(--lit-wool);
+}
+.mc-copper {
+  filter: sepia(.84) saturate(2.2) brightness(1.86);
+  --copper-pass: linear-gradient(154deg, rgba(0,0,0,.26) 27%, rgba(0,0,0,.43) 37%, #000 48%, rgba(0,0,0,.76) 54%, rgba(0,0,0,.26) 68%);
+  -webkit-mask: var(--copper-pass) 50% 100% / 100% 265% no-repeat;
+  mask: var(--copper-pass) 50% 100% / 100% 265% no-repeat;
+  transition: mask-position 0s 180ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  html:has(.hearth-hit:hover) .mc-pose {
+    transform: perspective(165px) var(--mc-tilt, rotate(-7deg) rotateY(-16deg) rotateX(15deg));
+  }
+  html:has(.hearth-hit:hover) .mc-heat { opacity: 1; }
+  html:has(.hearth-hit:hover) .mc-copper {
+    -webkit-mask-position: 50% 0%;
+    mask-position: 50% 0%;
+    transition: mask-position 1.05s cubic-bezier(.25, .46, .45, .94) 60ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-pose, html:has(.hearth-hit:hover) .mc-pose { transition: none; transform: none; }
+  .mc-heat { transition: none; }
+  .mc-copper, html:has(.hearth-hit:hover) .mc-copper { transition: none; mask-image: none; -webkit-mask-image: none; opacity: .63; }
+}
+.mc-f { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
+.mc-found-stitch { opacity: 0; transition: opacity 90ms ease-out; }
+.mc-found .mc-found-stitch { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .mc-found-stitch { transition: none; }
+}
+/* Follow the fabric at the tip to crop the glow painted into the original sprite. */
+.mc-mitten { clip-path: polygon(0 29%, 15.4% 29%, 14.4% 23%, 14% 19%, 14% 16.3%, 14.8% 14.5%,
+  16.4% 13.9%, 18.7% 14.2%, 21% 15%, 46.8% 27%, 52% 29%, 100% 29%, 100% 100%, 0 100%); }
+.mc-thread { opacity: 0; filter: brightness(1.95) saturate(.78);
+  mask-image: radial-gradient(ellipse 20% 20% at 48% 48%, #000 32%, transparent 98%); }
 .mc-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9999; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .mc-idle i { animation: none; transform: scale(.8); } }
+.intro-webtech { position: absolute; z-index: 1; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: clamp(88px, 13vw, 170px); height: auto; pointer-events: none; }

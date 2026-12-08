@@ -105,7 +105,7 @@ export default function Intro({ ready, onStart }) {
     setTimeout(() => { setShown(false); onStart?.() }, 950)
   }
   useEffect(() => {
-    if (!done) return
+    if (!shown || !done) return
     const key = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start() } }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -128,6 +128,7 @@ export default function Intro({ ready, onStart }) {
   return (
     <div className={`intro${done ? ' done' : ''}${leaving ? ' leaving' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
       <div className="intro-snow">{flakes}</div>
+      <img className="intro-webtech" src="ui/webtech-logo.svg" alt="Web Tech" draggable={false} />
       <div className="intro-col">
         <div className="intro-logo-wrap">
           <img className="intro-logo" src="ui/intro_logo.webp" alt="Новогодняя охота на слонов" draggable={false} />

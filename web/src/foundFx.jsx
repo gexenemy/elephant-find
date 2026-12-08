@@ -19,6 +19,7 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
   const cv = useRef(null)
   const caps = useRef(null)
   const st = useRef({ motes: [], orbs: [] })
+  const startDrawing = useRef(null)
   window.__foundFx = st.current // for poking around in the console
 
   useImperativeHandle(ref, () => ({
@@ -39,6 +40,7 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
           })
         }
         S.orbs.push({ x0: x, y0: y, t: -FLY_AT })
+        startDrawing.current?.()
       } else {
         setTimeout(() => bumpHud(), 300)
       }
@@ -68,9 +70,11 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
       ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = g
       ctx.fillRect(x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4)
     }
-    let last = performance.now(), raf = 0
+    let last = 0
+    let raf = null
     const draw = (now) => {
-      const dt = Math.min((now - last) / 1000, 0.05); last = now
+      const dt = Math.max(0, Math.min((now - last) / 1000, 0.05))
+      last = now
       const S = st.current
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, innerWidth, innerHeight)
@@ -89,10 +93,14 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
       }
       // mote flying into the counter
       // into the live number of the counter (25.11: the number sits in one line with the label)
-      const hud = (document.querySelector('.hud-num') ?? document.querySelector('.hud'))?.getBoundingClientRect()
+      let hud
       S.orbs = S.orbs.filter((o) => {
         o.t += dt
         if (o.t < 0) return true
+        if (hud === undefined) {
+          const counter = document.querySelector('.hud-num') ?? document.querySelector('.hud')
+          hud = counter?.getBoundingClientRect() ?? null
+        }
         const u = Math.min(1, o.t / FLY)
         const tx = hud ? hud.left + hud.width / 2 : 40, ty = hud ? hud.top + hud.height / 2 : 24
         // gentle arc that bulges upwards but stays on screen
@@ -117,10 +125,20 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
       })
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'source-over'
+      raf = S.motes.length || S.orbs.length ? requestAnimationFrame(draw) : null
+    }
+    const start = () => {
+      if (raf !== null) return
+      last = performance.now()
       raf = requestAnimationFrame(draw)
     }
-    raf = requestAnimationFrame(draw)
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize) }
+    startDrawing.current = start
+    if (st.current.motes.length || st.current.orbs.length) start()
+    return () => {
+      startDrawing.current = null
+      if (raf !== null) cancelAnimationFrame(raf)
+      window.removeEventListener('resize', resize)
+    }
   }, [])
 
   return (

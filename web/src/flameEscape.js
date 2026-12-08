@@ -102,7 +102,7 @@ export function setupFlameEscape(scene, camera) {
 
   const pulse = (toy) => {
     const it = items.get(toy)
-    if (!it || it.t < LIFE) return
+    if (!it || it.t < LIFE) return false
     // which way is "towards the camera" in the body's frame
     camera.getWorldPosition(CAM)
     it.body.worldToLocal(CAM)
@@ -112,6 +112,7 @@ export function setupFlameEscape(scene, camera) {
     it.nextSpark = 0.3
     it.popped = false
     it.prev.copy(it.home)
+    return true
   }
 
   const emit = (it, posBody, vel, life, size) => {

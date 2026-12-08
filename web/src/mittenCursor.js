@@ -1,10 +1,6 @@
 /**
- * Custom cursor: a red knitted mitten pointing with its tip (author 25.11; three frames from the author,
- * export/ui/cursor/cursor_mitten_1..3.webp - plain, glowing, glowing with sparkles).
- *   - click: frames 1 → 2 → 3 → back (the mitten only lights up, its size does not change),
- *     a small golden flash with thin rays and a few sparks at the tip;
- *   - moving: tiny golden stars are left behind and twinkle out;
- *   - standing still: a soft star at the tip gently pulses.
+ * The mitten stays still on click. Its embroidered snowflake catches the light,
+ * and a small flash and sparks mark the point where its tip touched the scene.
  * The system cursor is hidden only on devices with a fine pointer (mouse); touch screens keep the usual behaviour.
  * ?cursor=0 - the ordinary cursor. Debug: window.__mittenCursor.
  */
@@ -18,11 +14,19 @@ const BOX_W = 48
 const BOX_H = BOX_W * 181 / 149
 const HOT_X = BOX_W * 0.154
 const HOT_Y = BOX_H * 0.1414
-const IDLE_AFTER = 380 // ms without movement -> the tip star starts to pulse
-const TRAIL_STEP = 9 // px of travel per trail star
 const GOLD = ['#fff6d6', '#ffe49a', '#ffd067', '#ffbf4d', '#fff']
 
 const rnd = (a, b) => a + Math.random() * (b - a)
+
+let mitten
+let restoreSnowflake
+
+export function showFoundStitch() {
+  if (!mitten) return
+  clearTimeout(restoreSnowflake)
+  mitten.classList.add('mc-found')
+  restoreSnowflake = setTimeout(() => mitten.classList.remove('mc-found'), 1000)
+}
 
 function setup() {
   const root = document.documentElement
@@ -32,16 +36,21 @@ function setup() {
   el.className = 'mc mc-hidden'
   el.style.width = `${BOX_W}px`
   el.style.height = `${BOX_H}px`
+  el.style.setProperty('--mc-pivot', `${HOT_X}px ${HOT_Y}px`)
+  // Use the same embroidery under the hearth reflection and the short click highlight.
+  const knit = `
+    <img class="mc-f mc-mitten" src="ui/cursor/cursor_mitten_1.webp" alt="" draggable="false">
+    <img class="mc-f mc-found-stitch" src="ui/cursor/cursor_elephant_stitch.webp" alt="" draggable="false">`
   el.innerHTML = `
-    <div class="mc-idle" style="left:${HOT_X}px;top:${HOT_Y}px"><i></i></div>
-    <div class="mc-press" style="transform-origin:${HOT_X}px ${HOT_Y}px">
-      <img class="mc-f" src="ui/cursor/cursor_mitten_1.webp" alt="" draggable="false">
-      <img class="mc-f mc-f2" src="ui/cursor/cursor_mitten_2.webp" alt="" draggable="false">
-      <img class="mc-f mc-f3" src="ui/cursor/cursor_mitten_3.webp" alt="" draggable="false">
-    </div>`
+    <span class="mc-pose" aria-hidden="true">
+      ${knit}
+      <span class="mc-heat"><span class="mc-f mc-copper">${knit}</span></span>
+      <span class="mc-f mc-thread">${knit}</span>
+    </span>`
   document.body.appendChild(el)
-  const f2 = el.querySelector('.mc-f2')
-  const f3 = el.querySelector('.mc-f3')
+  mitten = el
+  const thread = el.querySelector('.mc-thread')
+  let stitchGlint
 
   const cv = document.createElement('canvas')
   cv.className = 'mc-fx'
@@ -55,49 +64,47 @@ function setup() {
   resize()
   window.addEventListener('resize', resize)
 
-  const S = { x: -100, y: -100, lastX: null, lastY: null, travel: 0, parts: [], flashes: [], raf: 0, idleT: 0 }
+  const S = { x: -100, y: -100, parts: [], flashes: [], raf: 0 }
   window.__mittenCursor = S
 
-  // ---- position, idle, visibility ----
-  const place = (x, y) => { el.style.transform = `translate3d(${x - HOT_X}px, ${y - HOT_Y}px, 0)` }
-  const onMove = (e) => {
-    if (e.pointerType === 'touch') return
-    S.x = e.clientX; S.y = e.clientY
-    place(S.x, S.y)
-    el.classList.remove('mc-hidden', 'mc-still')
-    clearTimeout(S.idleT)
-    S.idleT = setTimeout(() => el.classList.add('mc-still'), IDLE_AFTER)
-    // trail: one star per TRAIL_STEP px travelled, spread along the path
-    if (S.lastX != null && !REDUCE) {
-      const dx = S.x - S.lastX, dy = S.y - S.lastY
-      const d = Math.hypot(dx, dy)
-      S.travel += d
-      let n = 0
-      while (S.travel >= TRAIL_STEP && n < 4) {
-        S.travel -= TRAIL_STEP; n++
-        const k = Math.random()
-        spawnTrail(S.lastX + dx * k, S.lastY + dy * k)
-      }
-    }
-    S.lastX = S.x; S.lastY = S.y
+  const place = (x, y) => {
+    S.x = x; S.y = y
+    el.style.transform = `translate3d(${x - HOT_X}px, ${y - HOT_Y}px, 0)`
+    el.classList.remove('mc-hidden')
   }
-  window.addEventListener('pointermove', onMove, { passive: true })
-  document.addEventListener('pointerleave', () => el.classList.add('mc-hidden'))
-  document.documentElement.addEventListener('mouseleave', () => { el.classList.add('mc-hidden'); S.lastX = null })
-  window.addEventListener('blur', () => { el.classList.add('mc-hidden'); S.lastX = null })
+  const hide = () => el.classList.add('mc-hidden')
+  // Aim the light from the centre of the knitted palm toward the bright coals.
+  // The hover itself follows the clipped marshmallow button, including its occlusion by UI.
+  const aimAtFire = (e) => {
+    const hearth = e.target.closest?.('.hearth-hit')
+    if (!hearth) return
+    const rect = hearth.getBoundingClientRect()
+    const dx = rect.left + rect.width * 0.50 - (e.clientX - HOT_X + BOX_W * 0.47)
+    const dy = rect.top + rect.height * 0.65 - (e.clientY - HOT_Y + BOX_H * 0.49)
+    const length = Math.max(12, Math.hypot(dx, dy))
+    const nx = dx / length, ny = dy / length
+    el.style.setProperty('--mc-tilt', `rotate(${-10 - 4 * nx}deg) rotateY(${nx * 26}deg) rotateX(${12 - ny * 14}deg)`)
+    el.style.setProperty('--mc-lit-edge', `${47 + 23 * nx}% ${49 + 20 * ny}%`)
+  }
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return hide()
+    aimAtFire(e)
+    place(e.clientX, e.clientY)
+  }, { passive: true })
+  window.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'touch') aimAtFire(e)
+  }, { passive: true })
+  document.addEventListener('pointerleave', hide)
+  document.documentElement.addEventListener('mouseleave', hide)
+  window.addEventListener('blur', hide)
 
-  // ---- click: frames + tap + flash ----
+  // The stitch stays on the mitten; the flash stays where the click happened.
   const onDown = (e) => {
     if (e.pointerType === 'touch' || e.button > 0) return
-    S.x = e.clientX; S.y = e.clientY
-    place(S.x, S.y)
-    el.classList.remove('mc-hidden', 'mc-still')
-    clearTimeout(S.idleT)
-    S.idleT = setTimeout(() => el.classList.add('mc-still'), IDLE_AFTER + 500)
-    const opt = { duration: 720, easing: 'linear' }
-    f2.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.82 }, { opacity: 0 }], opt)
-    f3.animate([{ opacity: 0 }, { opacity: 0, offset: 0.08 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.42 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }], opt)
-    // 25.11 (author): no squeeze/grow on click any more - only the glowing frames 2 and 3
+    place(e.clientX, e.clientY)
+    stitchGlint?.cancel()
+    stitchGlint = thread.animate([{ opacity: 0 }, { opacity: .96, offset: .32 }, { opacity: 0 }],
+      { duration: 250, easing: 'ease-out' })
     S.flashes.push({ x: S.x, y: S.y, t: 0, rot: rnd(0, Math.PI) })
     if (!REDUCE) {
       for (let i = 0; i < 9; i++) {
@@ -108,15 +115,6 @@ function setup() {
     kick()
   }
   window.addEventListener('pointerdown', onDown, true)
-
-  function spawnTrail(x, y) {
-    S.parts.push({
-      x: x + rnd(-3, 3), y: y + rnd(-3, 3), vx: rnd(-14, 14), vy: rnd(-10, 12), g: 28,
-      life: rnd(0.45, 0.9), age: 0, s: rnd(1.3, 2.9), c: GOLD[(Math.random() * GOLD.length) | 0], tw: rnd(8, 16), drag: 2,
-    })
-    if (S.parts.length > 220) S.parts.splice(0, S.parts.length - 220)
-    kick()
-  }
 
   // ---- effects canvas: runs only while something is alive ----
   const star = (x, y, s, a, col) => {
@@ -148,7 +146,7 @@ function setup() {
     for (const f of S.flashes) {
       const u = f.t / 0.45
       const k = Math.min(1, f.t / 0.05) * (1 - u) ** 2
-      glow(f.x, f.y, 10 + 22 * Math.min(1, f.t / 0.12), 0.85 * k)
+      glow(f.x, f.y, 6, 0.85 * k)
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot + f.t * 1.2)
       for (let i = 0; i < 8; i++) {
         const L = (i % 2 ? 10 : 17) * (0.5 + 0.7 * Math.min(1, f.t / 0.15))
@@ -160,7 +158,7 @@ function setup() {
       }
       ctx.restore()
     }
-    // stars: trail and click sparks
+    // Click sparks.
     S.parts = S.parts.filter((p) => (p.age += dt) < p.life)
     for (const p of S.parts) {
       const drag = Math.exp(-p.drag * dt)
