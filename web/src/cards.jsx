@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /**
  * Elephant cards (export/ui/cards/card_NN.webp + _thumb): shown when the elephant is found, then kept in its
@@ -206,11 +206,11 @@ export function Twinkles({ list }) {
   )
 }
 
-function CardFaces({ card, faceRef }) {
+function CardFaces({ card, src, imageRef, faceRef }) {
   return (
     <div className="cardx" ref={faceRef}>
       <div className="cardx-front">
-        <img src={card.src} alt={card.title} draggable={false} />
+        <img ref={imageRef} src={src} alt={card.title} draggable={false} />
         <Twinkles list={card.twinkles} />
         <div className="cardx-gleam" />
       </div>
@@ -220,23 +220,22 @@ function CardFaces({ card, faceRef }) {
 }
 
 // shows the side of the card that faces the player (backface-visibility is unreliable in the app's browser)
-function useFaceSwitch(ref, on) {
+function useFaceSwitch(wrap, face, on) {
   useEffect(() => {
     if (!on) return
     let raf = 0
     const tick = () => {
-      const el = ref.current
-      if (el) {
-        const m = getComputedStyle(el).transform
+      if (wrap.current && face.current) {
+        const m = getComputedStyle(wrap.current).transform
         let front = true
         if (m.startsWith('matrix3d(')) front = parseFloat(m.slice(9).split(',')[10]) >= 0
-        el.classList.toggle('show-back', !front)
+        face.current.classList.toggle('show-back', !front)
       }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [ref, on])
+  }, [wrap, face, on])
 }
 
 /**
@@ -244,15 +243,32 @@ function useFaceSwitch(ref, on) {
  * middle of the screen with a burst of golden light, the stars on it start to twinkle; after a moment (or a
  * click) it flies down into its slot of the drawer. onFly(): the drawer should come up now; onDone(): finished.
  */
-export function CardReveal({ id, at, onFly, onDone }) {
+export function CardReveal({ id, at, onShow, onFly, onDone }) {
   const card = CARDS[id]
   const wrap = useRef(null)
   const face = useRef(null)
+  const image = useRef(null)
+  const [src, setSrc] = useState(card?.src)
+  const [ready, setReady] = useState(false)
   const [phase, setPhase] = useState('in') // in -> hold -> fly
   const flying = useRef(false)
-  useFaceSwitch(face, true)
+  useFaceSwitch(wrap, face, ready)
 
   useEffect(() => {
+    if (!image.current) return
+    let active = true
+    image.current.decode().then(() => {
+      if (active) setReady(true)
+    }).catch(() => {
+      if (!active) return
+      if (src === card.src) setSrc(card.thumb)
+      else onDone()
+    })
+    return () => { active = false }
+  }, [card, src, onDone])
+
+  useLayoutEffect(() => {
+    if (!ready) return
     const el = wrap.current
     const r = el.getBoundingClientRect()
     const dx = (at?.x ?? innerWidth / 2) - (r.left + r.width / 2)
@@ -264,13 +280,14 @@ export function CardReveal({ id, at, onFly, onDone }) {
       { transform: 'translate(0, .5%) scale(.985) rotateY(-4deg) rotateZ(-.6deg)', offset: 0.86 },
       { transform: 'none', opacity: 1 },
     ], { duration: 1500, easing: 'cubic-bezier(.22,.72,.26,1)', fill: 'both' })
+    onShow()
     let holdTimer
     a.onfinish = () => {
       setPhase('hold')
       holdTimer = setTimeout(fly, 2600)
     }
     return () => { clearTimeout(holdTimer); a.cancel() }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fly = () => {
     if (flying.current) return
@@ -302,11 +319,12 @@ export function CardReveal({ id, at, onFly, onDone }) {
 
   if (!card) return null
   return (
-    <div className={`card-reveal ${phase}`} onPointerDown={(e) => { e.stopPropagation(); if (phase === 'hold') fly() }}>
+    <div className={`card-reveal ${phase}`} style={ready ? undefined : { display: 'none' }}
+      onPointerDown={(e) => { e.stopPropagation(); if (phase === 'hold') fly() }}>
       <div className="card-rays" />
       <div className="card-stage" style={{ aspectRatio: `${card.w ?? 1051} / ${card.h ?? 1409}` }}>
         <div className="card-wrap" ref={wrap}>
-          <CardFaces card={card} faceRef={face} />
+          <CardFaces card={card} src={src} imageRef={image} faceRef={face} />
         </div>
       </div>
       <div className="card-caption"><b>Новая карточка!</b><span>{card.title}</span></div>

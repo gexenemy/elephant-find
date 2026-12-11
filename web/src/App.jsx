@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 import * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
@@ -134,15 +135,15 @@ export default function App() {
       cardMusic.dispose()
     }
   }, [cardMusic])
-  useEffect(() => {
-    if (reveal) cardMusic.play('reveal')
-  }, [cardMusic, reveal])
+  const playCardReveal = useCallback(() => cardMusic.play('reveal'), [cardMusic])
+  const finishCardReveal = useCallback(() => setCardsToReveal(queue => queue.slice(1)), [])
   const [viewCard, setViewCard] = useState(null) // id of the card opened from the drawer
   const onFound = useCallback((t, at, showTime = 0) => {
     const id = t.userData.target_id
     showFoundStitch()
     // the card comes only after the elephant's own animation has played to the end (+ a short pause)
     if (CARDS[id]) {
+      preload(CARDS[id].src, { as: 'image' })
       cardMusic.prepare()
       setCardWait((n) => n + 1) // the reward for the last elephant waits for its card too
       setTimeout(() => {
@@ -306,12 +307,12 @@ export default function App() {
       </div>
       {ready && <FoundPanel found={found} total={total} last={lastFound} onOpenCard={setViewCard} pinned={!!viewCard} />}
       {reveal && (
-        <CardReveal key={reveal.id} id={reveal.id} at={reveal.at}
+        <CardReveal key={reveal.id} id={reveal.id} at={reveal.at} onShow={playCardReveal}
           onFly={() => {
             cardMusic.play('fly')
             setLastFound({ id: reveal.id, delay: 1150, onLand: () => cardMusic.play('land') })
           }}
-          onDone={() => setCardsToReveal(queue => queue.slice(1))} />
+          onDone={finishCardReveal} />
       )}
       {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
       <FoundFx ref={fx} />
