@@ -99,8 +99,10 @@ export function setupCandies(scene, sparkles) {
   }
 
   const update = (dt) => {
+    let changed = false
     for (const it of items.values()) {
       let fdt = dt
+      if (it.level < it.target || it.phase !== 'idle') changed = true
       if (it.level < it.target) it.level = Math.min(it.target, it.level + Math.max(0.02, (it.target - it.level) * 14) * dt * 3)
       it.uniforms.uLevel.value = it.level
       if (it.phase === 'idle' && it.level >= 1) { it.phase = 'gone'; it.t = 0; it.mesh.visible = false }
@@ -133,6 +135,7 @@ export function setupCandies(scene, sparkles) {
         it.mesh.visible = true
       }
     }
+    return changed
   }
   return { bite, update }
 }

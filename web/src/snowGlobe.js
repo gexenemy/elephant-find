@@ -98,7 +98,8 @@ export function createSnowGlobe(root) {
   function update(dtRaw, t) {
     const dt = Math.min(dtRaw, 0.05)
     // the globe rocks on its base and comes to rest
-    if (shakeT < WOBBLE.time) {
+    const rocking = shakeT < WOBBLE.time
+    if (rocking) {
       shakeT += dt
       const k = Math.exp(-shakeT / WOBBLE.decay) * (shakeT < WOBBLE.time ? 1 : 0)
       root.rotation.z = baseRot.z + WOBBLE.amp * k * Math.sin(2 * Math.PI * WOBBLE.freq * shakeT)
@@ -164,6 +165,7 @@ export function createSnowGlobe(root) {
       col[i * 3 + 2] = Math.min(1, b * (1.0 - 0.45 * warm))
     }
     geo.attributes.color.needsUpdate = true
+    return rocking // includes the frame that restores the base rotation; flakes do not cast shadows
   }
 
   return { root, points, shake, update }

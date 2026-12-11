@@ -1,25 +1,15 @@
 import * as THREE from 'three'
 import { gameRoot, params } from './sceneSetup.js'
 
-const EXPECTED_GROUPS = ['ROOM', 'FIREPLACE', 'TREE', 'TREE_ORNAMENTS', 'SHELVES', 'TABLE', 'TABLE_PROPS', 'GIFTS',
-  'TRAIN', 'STOCKINGS', 'MANTEL_PROPS', 'SHELF_PROPS', 'BOOKCASE_PROPS', 'UNDERTREE_PROPS', 'DECOR', 'ELEPHANTS']
-
 /** Checks that what Blender exported arrived in three.js intact. Returns lines [ok, text]. */
 export function buildReport({ scene, camera, targets, gl }) {
   const out = []
   const add = (ok, text) => out.push([ok, text])
-  const hybrid = params.mode === 'hybrid'
-  if (hybrid) {
-    const roles = { occluder: 0, shadow_catcher: 0 }
-    scene.traverse((o) => { const r = o.userData?.hybrid_role; if (o.isMesh && r in roles) roles[r]++ })
-    add(roles.occluder > 0 && roles.shadow_catcher > 0, `hybrid proxies: ${roles.occluder} occluders, ${roles.shadow_catcher} shadow catchers`)
-  }
-  const groups = (hybrid ? [] : EXPECTED_GROUPS).map((n) => [n, scene.getObjectByName(n)])
-  const missing = groups.filter(([, o]) => !o).map(([n]) => n)
-  if (!hybrid) add(!missing.length, `groups: ${EXPECTED_GROUPS.length - missing.length}/${EXPECTED_GROUPS.length}${missing.length ? ' missing ' + missing.join(',') : ''}`)
+  const roles = { occluder: 0, shadow_catcher: 0 }
+  scene.traverse((o) => { const r = o.userData?.hybrid_role; if (o.isMesh && r in roles) roles[r]++ })
+  add(roles.occluder > 0 && roles.shadow_catcher > 0, `hybrid proxies: ${roles.occluder} occluders, ${roles.shadow_catcher} shadow catchers`)
   const ids = targets.map((t) => t.userData.target_id)
-  const want = hybrid ? targets.length || 1 : 11
-  add(targets.length === want && new Set(ids).size === want, `hidden targets: ${targets.length} ids [${ids.join(',')}]`)
+  add(ids.length > 0 && new Set(ids).size === ids.length, `hidden targets: ${targets.length} ids [${ids.join(',')}]`)
   add(!!camera, `camera: ${camera?.name} fov ${camera?.fov.toFixed(2)} aspect ${camera?.aspect.toFixed(3)}`)
   add(camera?.view?.enabled, `lens shift via setViewOffset: offsetY ${camera?.view?.offsetY.toFixed(1)}px`)
   let meshes = 0
@@ -43,10 +33,7 @@ export function buildReport({ scene, camera, targets, gl }) {
   add(!params.bloom || (composer && halfFloat),
     params.bloom
       ? `bloom: ${composer ? `composer ${composer.passes.length} passes` : 'composer NOT mounted'} | half-float targets ${halfFloat ? 'yes' : 'NO'} | I ${params.bloomIntensity} R ${params.bloomRadius} T ${params.bloomThreshold}`
-      : `bloom: off (${hybrid ? 'hybrid mode' : '?bloom=0'})`)
-  let emissive = 0
-  scene.traverse((o) => { if (o.isMesh && o.material?.emissiveIntensity > 1) emissive++ })
-  if (!hybrid) add(emissive > 0, `meshes that glow (emissive > 1): ${emissive}`)
+      : 'bloom: off')
 
   // What share of each elephant's on-screen area is clickable? (same rule as the game's click handler)
   const ray = new THREE.Raycaster()

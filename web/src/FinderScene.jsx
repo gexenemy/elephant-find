@@ -26,7 +26,9 @@ import { setupLanternFlare } from './lanternFlare.js'
 import { setupFlameEscape } from './flameEscape.js'
 import { createSceneSounds } from './sceneSounds.js'
 
-export const GLB_URL = params.mode === 'hybrid' ? 'hybrid.glb' : 'finder_room.glb'
+export const GLB_URL = 'hybrid.glb'
+const CACHE_ROOM_SHADOWS = params.shadows
+const IDLE_SHADOW_INTERVAL = 0.1 // seconds between updates for the sleeping cat and clock hands
 const FOUND_GLOW = new THREE.Color(1.0, 0.78, 0.35)
 const GOLD_TMP = new THREE.Color()
 const SNOWFLAKE_ROOT = 'Tree_Flake13_Hang'
@@ -81,7 +83,7 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   const mixer = useMemo(() => new THREE.AnimationMixer(gltf.scene), [gltf])
   const { camera, targets } = useMemo(() => {
     const r = prepareScene(gltf.scene)
-    if (params.mode === 'hybrid') prepareHybrid(gltf.scene)
+    prepareHybrid(gltf.scene)
     return r
   }, [gltf])
   // Invisible click areas (Blender: hit_proxy on a mesh, e.g. the disc inside the open star): never drawn, but
@@ -99,6 +101,8 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   const [sceneSounds] = useState(createSceneSounds)
   useEffect(() => () => sceneSounds.dispose(), [sceneSounds])
   const pops = useRef([])
+  const shadowActions = useRef(new Set())
+  const lastShadowTime = useRef(-Infinity)
   const catMeow = usePropSound(gltf.scene, 'Window_Cat40_Root', 'sounds/cat_meow.mp3', 0.65)
   const snowflakeChime = usePropSound(gltf.scene, SNOWFLAKE_ROOT, 'sounds/snowflake-ice.mp3', 0.9)
   const starBell = usePropSound(gltf.scene, OUTLINE_STAR_ROOT, 'sounds/star-brass-bell.mp3', 0.23)
@@ -161,6 +165,19 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   // a few at a time between frames and shaders compile in parallel (compileAsync), then the scene is attached.
   // Progress goes to the start screen as 'finder:progress' with stage 'warm'.
   const [warm, setWarm] = useState(false)
+  useLayoutEffect(() => {
+    if (!warm || !CACHE_ROOM_SHADOWS) return
+    const previous = gl.shadowMap.autoUpdate
+    const refresh = () => { lastShadowTime.current = -Infinity }
+    gl.shadowMap.autoUpdate = false
+    refresh()
+    gl.domElement.addEventListener('webglcontextrestored', refresh)
+    return () => {
+      gl.domElement.removeEventListener('webglcontextrestored', refresh)
+      gl.shadowMap.autoUpdate = previous
+      gl.shadowMap.needsUpdate = true
+    }
+  }, [warm, gl])
   useEffect(() => {
     let cancelled = false
     const texs = new Set()
@@ -208,6 +225,16 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   }
   const founds = useRef([])
 
+  const playClickClip = (clip) => {
+    const action = mixer.clipAction(clip)
+    action.setLoop(THREE.LoopOnce, 1)
+    action.clampWhenFinished = true
+    action.reset().play()
+    if (CACHE_ROOM_SHADOWS) shadowActions.current.add(action)
+    sceneSounds.playClip(clip.name)
+    return action
+  }
+
   const markFound = (target, at) => {
     if (target.userData.found) return
     target.userData.found = true
@@ -217,13 +244,7 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     const clips = names.map((n) => THREE.AnimationClip.findByName(gltf.animations, n)).filter(Boolean)
     if (clips.length) {
       // Own animation (e.g. the nutcracker's salute): play once and keep the last pose, no highlight.
-      for (const clip of clips) {
-        const action = mixer.clipAction(clip)
-        action.setLoop(THREE.LoopOnce, 1)
-        action.clampWhenFinished = true
-        action.reset().play()
-        sceneSounds.playClip(clip.name)
-      }
+      for (const clip of clips) playClickClip(clip)
     } else {
       // Placeholder for elephants without their own animation: warm tint + small "pop".
       target.traverse((o) => {
@@ -285,12 +306,7 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     for (const n of names) {
       const clip = THREE.AnimationClip.findByName(gltf.animations, n)
       if (!clip) continue
-      const action = mixer.clipAction(clip)
-      action.setLoop(THREE.LoopOnce, 1)
-      action.clampWhenFinished = true
-      action.reset().play()
-      toy.userData.__actions.push(action)
-      sceneSounds.playClip(clip.name)
+      toy.userData.__actions.push(playClickClip(clip))
       if (clip.name === 'GingerTwirl') replayPropSound(gingerbreadThread.current)
     }
     if (toy.userData.anim_idle) idles.onPlay(toy)
@@ -299,6 +315,11 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
 
   useFrame((state, dt) => {
     mixer.update(dt)
+    // Include the frame on which a one-shot reaches its final pose, also when several clips overlap.
+    let casterMoved = shadowActions.current.size > 0 || pops.current.length > 0
+    for (const action of shadowActions.current) {
+      if (!action.isRunning()) shadowActions.current.delete(action)
+    }
     updateCatEyelids()
     idles.update()
     trains.update()
@@ -306,7 +327,7 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     sparkles.update(dt)
     auras.update(dt)
     glows.update(dt)
-    candies.update(dt)
+    if (candies.update(dt)) casterMoved = true
     frosts.update(dt)
     berries.update(dt)
     webTech?.update(dt)
@@ -316,7 +337,9 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     dialLight?.update()
     // Candle flicker: a few incommensurate sines = soft, never-repeating breathing of the light and its halo.
     const t = state.clock.elapsedTime
-    for (const g of globes) g.update(dt, t)
+    for (const g of globes) {
+      if (g.update(dt, t)) casterMoved = true
+    }
     for (const [i, f] of (gltf.scene.userData.__flicker ?? []).entries()) {
       if (f.kind === 'window') {
         // toy house windows: very slow, smooth light-up / fade-out, each window in its own turn
@@ -365,13 +388,17 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
       return p.t < 0.45
     })
     outlines.update(dt) // last: draws its mask with every animation of this frame applied
+    if (warm && CACHE_ROOM_SHADOWS && (casterMoved || t - lastShadowTime.current >= IDLE_SHADOW_INTERVAL)) {
+      gl.shadowMap.needsUpdate = true
+      lastShadowTime.current = t
+    }
   })
 
   // First hit decides; transparent containers (glass bauble, snow globe, candle jar) let the click through.
   const handlePointerDown = (e) => {
     e.stopPropagation()
     if (params.debug) console.log('click hits:', e.intersections.map((h) => h.object.name).join(', '))
-    const bowInFront = params.mode === 'hybrid' && e.intersections.find(({ object }) =>
+    const bowInFront = e.intersections.find(({ object }) =>
       !isTreeCanopy(object) && object.userData.hybrid_role !== 'shadow_catcher' &&
       !gameRoot(object)?.userData.click_through)?.object.name === 'Gift31_Bow'
     for (const hit of e.intersections) {

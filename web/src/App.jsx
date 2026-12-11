@@ -192,12 +192,10 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', on)
   }, [])
 
-  const hybrid = params.mode === 'hybrid'
   const BG = 'bg_room_bullfinch.webp'
-  // The frame is 16:9 (painting) or 3:2 (full-3D render); see frameLayout.js for how it fills the window.
-  // Painting mode: full width, pinned to the top, only the bottom may be cut (computeTopFitLayout).
-  const frame = useFrameLayout(hybrid ? 16 / 9 : 3 / 2, params.maxCrop, hybrid ? params.maxBottomCrop : null)
-  const total = ready?.targets.length ?? (hybrid ? 1 : 11)
+  const frame = useFrameLayout(16 / 9, params.maxBottomCrop)
+  const maxDpr = Math.min(2, params.renderWidth / Math.max(1, frame.vw))
+  const total = ready?.targets.length ?? 1
   totalRef.current = total
   const allFound = !!ready && total > 0 && found.length >= total
   useEffect(() => {
@@ -221,31 +219,31 @@ export default function App() {
     return () => clearTimeout(id)
   }, [allFound, rewardSeen, reveal, cardWait])
   return (
-    <div className={hybrid ? 'viewport top' : 'viewport'}>
+    <div className="viewport top">
       <audio ref={music} src={MUSIC_TRACKS[track]} muted={musicMuted} preload="none"
         onEnded={() => setTrack(index => (index + 1) % MUSIC_TRACKS.length)} />
       <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
       {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
-      {hybrid && <div className="backdrop" style={{ backgroundImage: `url(${BG})` }} />}
+      <div className="backdrop" style={{ backgroundImage: `url(${BG})` }} />
       <div className="stage" style={{ width: frame.vw, height: frame.vh }}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
-          {hybrid && <img ref={background} className="bg" src={BG} alt="" draggable={false} />}
-          {hybrid && ready && started && !reveal && !viewCard && !reward &&
+          <img ref={background} className="bg" src={BG} alt="" draggable={false} />
+          {ready && started && !reveal && !viewCard && !reward &&
             <BookcaseSurprises ref={books} frame={frame} background={background} />}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
-          {hybrid && snowEnabled && <WindowSnow frame={frame} interactive={!!ready && started} />}
-          {hybrid && ready && started && !reveal && !viewCard && !reward && <WindowFrost frame={frame} />}
+          {snowEnabled && <WindowSnow frame={frame} interactive={!!ready && started} />}
+          {ready && started && !reveal && !viewCard && !reward && <WindowFrost frame={frame} />}
           {/* live multicoloured garland on the tree (painted bulbs removed from the bg by tools/garland_off.py) */}
-          {hybrid && <TreeLights frame={frame} />}
+          <TreeLights frame={frame} />
           {/* live fire (on by default, ?fire=0 = off) in the painted fireplace - swaying flame, rising tongues, sparks, breathing light */}
-          {hybrid && fireEnabled && <FireplaceFire frame={frame} interactive={!!ready && started} />}
-          {showRef && <img className="ref" src={hybrid ? '/__ref/renders/hybrid_composite_wide.png' : '/__ref/renders/render_main.png'} alt="" />}
+          {fireEnabled && <FireplaceFire frame={frame} interactive={!!ready && started} />}
+          {showRef && <img className="ref" src="/__ref/renders/hybrid_composite_wide.png" alt="" />}
         </div>
         <Canvas
-          onPointerMissed={hybrid ? pressBooks : undefined}
-          shadows={params.shadows && (hybrid ? 'percentage' : true)} // hybrid: PCF with a wide radius = soft shadows, closer to Cycles on the painting
-          dpr={[1, 2]}
-          gl={{ alpha: hybrid }} // hybrid: transparent canvas over the painted room
+          onPointerMissed={pressBooks}
+          shadows={params.shadows && 'percentage'} // soft PCF shadows on the painting
+          dpr={[Math.min(1, maxDpr), maxDpr]}
+          gl={{ alpha: true }} // transparent canvas over the painted room
           onCreated={({ gl }) => {
             gl.toneMapping = TONE_MAPPINGS[params.toneMapping] ?? THREE.AgXToneMapping
             gl.toneMappingExposure = params.exposure
@@ -267,7 +265,7 @@ export default function App() {
             </EffectComposer>
           )}
         </Canvas>
-        {hybrid && ready && started && <>
+        {ready && started && <>
           <BullfinchPicture frame={frame} background={background} />
           <CottagePicture frame={frame} />
         </>}
@@ -298,7 +296,7 @@ export default function App() {
         </div>
         {report && (
           <div className="debug">
-            {(hybrid ? 'режим: рисунок + 3D\n' : '') + 'R — наложить рендер Blender, F — весь экран\n' + `кадр ${Math.round(frame.fw)}×${Math.round(frame.fh)}, видно ${Math.round(frame.vw)}×${Math.round(frame.vh)} (обрезано ${Math.round((1 - frame.vw / frame.fw) * 100)}% / ${Math.round((1 - frame.vh / frame.fh) * 100)}%)\n`}
+            {'R — наложить рендер Blender, F — весь экран\n' + `кадр ${Math.round(frame.fw)}×${Math.round(frame.fh)}, видно ${Math.round(frame.vw)}×${Math.round(frame.vh)} (обрезано ${Math.round((1 - frame.vw / frame.fw) * 100)}% / ${Math.round((1 - frame.vh / frame.fh) * 100)}%)\n`}
             {report.map(([ok, text], i) => (
               <div key={i} className={ok ? 'ok' : 'bad'}>{(ok ? '✓ ' : '✗ ') + text}</div>
             ))}

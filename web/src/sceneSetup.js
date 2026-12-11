@@ -2,13 +2,13 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 /** Tuning knobs, overridable from the URL: ?light=1&fill=1&ambient=1&exposure=1&shadows=0&tm=agx&bloom=1&bloomI=0.8&bloomT=1&bloomR=0.4
- *  ?mode=hybrid — painted room as the background, only the interactive objects in 3D (&shadowA=0.25&shadowSoft=12) */
+ *  Shadows on the painted room: ?shadowA=0.25&shadowSoft=12 */
 export const params = (() => {
   const q = new URLSearchParams(window.location.search)
   const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d)
-  const hybrid = q.get('mode') !== 'full' // hybrid (painting + 3D) is the default; ?mode=full — the all-3D scene
+  const width = num('renderWidth', 0)
   return {
-    mode: hybrid ? 'hybrid' : 'full',
+    renderWidth: Number.isSafeInteger(width) && width >= 4 ? width : Infinity, // optional WebGL buffer width in physical pixels
     shadowOpacity: num('shadowA', 0.25), // hybrid: how dark 3D shadows fall on the painting
     shadowSoft: num('shadowSoft', 12), // hybrid: blur radius of 3D shadows (PCF)
     light: num('light', 1), // scale for point lights from the GLB
@@ -17,11 +17,10 @@ export const params = (() => {
     exposure: num('exposure', 1),
     shadows: q.get('shadows') !== '0',
     toneMapping: q.get('tm') ?? 'agx', // agx | neutral | aces | none
-    bloom: hybrid ? q.get('bloom') === '1' : q.get('bloom') !== '0', // off in hybrid: the painting already has its glow // warm halo around emissive things (garland, flames, candles, lanterns)
+    bloom: q.get('bloom') === '1', // the painting already has its glow
     bloomIntensity: num('bloomI', 0.8),
     bloomThreshold: num('bloomT', 1.0), // only HDR values above 1 glow, i.e. emissive strength > 1
     bloomRadius: num('bloomR', 0.4), // spread of the halo (0..1); larger values haze the whole frame
-    maxCrop: num('crop', 0.1), // full-3D mode: share of the frame that may be cut off per axis to avoid bars (0 = never crop)
     maxBottomCrop: num('cropBottom', 0.2), // painting mode: frame fills the width, pinned to the top; at most this share of its height is cut off at the bottom
     debug: q.has('debug'),
   }

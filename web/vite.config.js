@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// Project layout:  FinderGame/finder_room_blockout.blend, FinderGame/export/finder_room.glb, FinderGame/web (this app)
+// The working Blender scene is finder_hybrid.blend. Game assets live in export/ beside web/.
 const projectRoot = path.resolve(__dirname, '..')
 
 // Dev-only: serve ../renders and ../refs under /__ref/ for the reference overlay (key R in ?debug mode).
