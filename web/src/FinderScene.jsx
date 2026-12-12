@@ -26,7 +26,18 @@ import { setupLanternFlare } from './lanternFlare.js'
 import { setupFlameEscape } from './flameEscape.js'
 import { createSceneSounds } from './sceneSounds.js'
 
-export const GLB_URL = 'hybrid.glb'
+const sceneLink = document.getElementById('finder-scene')
+export const GLB_URL = sceneLink?.getAttribute('href') ?? 'hybrid.glb'
+// FileLoader counts decoded bytes. Content-Length on Pages describes the gzip stream.
+const sceneBytes = Number(sceneLink?.dataset.bytes) || 0
+
+class SceneLoader extends GLTFLoader {
+  parse(data, ...args) {
+    // At this point FileLoader has read the complete ArrayBuffer, even on a cache hit.
+    reportProgress({ loaded: data.byteLength, done: true })
+    return super.parse(data, ...args)
+  }
+}
 const CACHE_ROOM_SHADOWS = params.shadows
 const IDLE_SHADOW_INTERVAL = 0.1 // seconds between updates for the sleeping cat and clock hands
 const FOUND_GLOW = new THREE.Color(1.0, 0.78, 0.35)
@@ -78,7 +89,7 @@ function playCandyCrunch(sound, remaining) {
 
 export default function FinderScene({ onFound, onReady, onPaintedPress, frame }) {
   // the 4th argument reports download progress to the start screen (intro.jsx)
-  const gltf = useLoader(GLTFLoader, GLB_URL, undefined, reportProgress)
+  const gltf = useLoader(SceneLoader, GLB_URL, undefined, reportProgress)
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
   const mixer = useMemo(() => new THREE.AnimationMixer(gltf.scene), [gltf])
   const { camera, targets } = useMemo(() => {
@@ -430,8 +441,8 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   return warm ? <primitive object={gltf.scene} onPointerDown={handlePointerDown} /> : null
 }
 
-// no useLoader.preload here: a preloaded file would give the start screen no progress events
-function reportProgress(e) {
-  window.__finderProgress = { loaded: e.loaded, total: e.total, n: (window.__finderProgress?.n ?? 0) + 1 } // debug
-  window.dispatchEvent(new CustomEvent('finder:progress', { detail: { loaded: e.loaded, total: e.total } }))
+function reportProgress({ loaded, done = false }) {
+  const detail = { loaded, total: done ? loaded : sceneBytes, done }
+  window.__finderProgress = { ...detail, n: (window.__finderProgress?.n ?? 0) + 1 }
+  window.dispatchEvent(new CustomEvent('finder:progress', { detail }))
 }

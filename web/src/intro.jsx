@@ -57,25 +57,29 @@ export default function Intro({ ready, onStart }) {
         if (S.dl) setP(DL + (UNPACK - DL) * (k / n), 0.4)
         return
       }
-      const { loaded, total } = e.detail
-      if (!(total > 0) || S.dl) return
-      if (loaded >= total) {
+      const { loaded, total, done } = e.detail
+      if (S.dl) return
+      if (done) {
         S.dl = true
         setP(DL, 0.35)
         // unpacking: a slow glide towards 97 % on the compositor (covers the parse); the warm-up steps push it on
         setTimeout(() => setP(DL + (UNPACK - DL) * 0.35, UNPACK_TIME, 'cubic-bezier(.1,.6,.3,1)'), 380)
-      } else setP((DL * loaded) / total, 0.45)
+      } else if (total > 0) {
+        // Reserve the download boundary until the stream ends, even with stale metadata.
+        setP(Math.min(DL - 0.0001, DL * loaded / total), 0.45)
+      }
     }
     if (DEMO) {
       let k = 0
       const id = setInterval(() => {
         k++
-        on({ detail: { loaded: Math.min(1, k / 32) * 100, total: 100 } })
+        on({ detail: { loaded: Math.min(1, k / 32) * 100, total: 100, done: k >= 32 } })
         if (k >= 32) clearInterval(id)
       }, 250)
       return () => clearInterval(id)
     }
     window.addEventListener('finder:progress', on)
+    if (window.__finderProgress) on({ detail: window.__finderProgress })
     return () => window.removeEventListener('finder:progress', on)
   }, [shown])
 
