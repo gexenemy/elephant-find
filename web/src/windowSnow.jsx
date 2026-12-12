@@ -60,28 +60,20 @@ function newFlake(atTop) {
   }
 }
 
-export default function WindowSnow({ frame, interactive }) {
+export default function WindowSnow({ sceneSounds, frame, interactive }) {
+  useEffect(() => () => sceneSounds.stop('santa-flight.mp3'), [sceneSounds])
   const ref = useRef(null)
   const flakes = useRef(null)
   if (!flakes.current) flakes.current = Array.from({ length: COUNT }, () => newFlake(false))
   const sleigh = useRef(null)
   const drawMovingTeam = useRef(null)
-  const bells = useRef(null)
   const flightStart = useRef(null)
-  useEffect(() => {
-    const sound = bells.current
-    return () => sound.pause()
-  }, [])
 
   function launch() {
     if (flightStart.current !== null || !sleigh.current?.naturalWidth) return
     drawMovingTeam.current ??= prepareSleighMotion(sleigh.current)
     flightStart.current = performance.now()
-    const sound = bells.current
-    sound.currentTime = 0
-    sound.play().catch(error => {
-      if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') console.warn('Sleigh bells:', error)
-    })
+    sceneSounds.play('santa-flight.mp3')
   }
 
   const { s, offX, offY, left, top, w, h } = windowGlassLayout(frame)
@@ -162,7 +154,6 @@ export default function WindowSnow({ frame, interactive }) {
 
   return <>
     <img ref={sleigh} hidden alt="" src="ui/santa-sleigh.webp" />
-    <audio ref={bells} preload="auto" src="sounds/santa-flight.mp3" />
     {interactive && <button aria-label="Позвать Санту" onClick={launch} style={{
       position: 'absolute', zIndex: 1, pointerEvents: 'auto', cursor: 'pointer',
       background: 'transparent', border: 0, padding: 0, borderRadius: '50%',

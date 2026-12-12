@@ -7,7 +7,7 @@ import sharp from 'sharp'
 const hash = data => createHash('sha256').update(data).digest('hex')
 
 // Replace storage offsets with content hashes before comparing the two graphs.
-async function graph(file) {
+async function graph(file, streamed = false) {
   const end = 20 + file.readUInt32LE(12)
   const doc = JSON.parse(file.toString('utf8', 20, end))
   const bin = file.subarray(end + 8)
@@ -19,11 +19,12 @@ async function graph(file) {
     assert.ok(byteOffset + byteLength <= bin.length)
     return bin.subarray(byteOffset, byteOffset + byteLength)
   })
-
+  const firstImage = streamed ? Math.min(...doc.images.map(i => doc.bufferViews[i.bufferView].byteOffset)) : Infinity
   for (const a of doc.accessors) {
     for (const ref of [a, a.sparse?.indices, a.sparse?.values]) {
       if (ref?.bufferView == null) continue
       const { byteOffset, ...view } = doc.bufferViews[ref.bufferView]
+      assert.ok((byteOffset ?? 0) + view.byteLength <= firstImage, 'Geometry must precede textures')
       ref.bufferView = { ...view, hash: hash(bytes[ref.bufferView]) }
     }
   }
@@ -55,6 +56,8 @@ const html = readFileSync('dist/index.html', 'utf8')
 assert.ok(html.includes('href="./hybrid.glb?v=' + hash(packed).slice(0, 12) + '"'))
 assert.ok(html.includes('data-bytes="' + packed.length + '"'))
 assert.ok(packed.length <= source.length)
-const result = await graph(packed)
+const streamed = html.includes('data-stream="1"')
+assert.equal(streamed, packed.length < source.length)
+const result = await graph(packed, streamed)
 assert.deepEqual(result, await graph(source))
 console.log('Verified scene preload, geometry, animations and all %d images.', result.images.length)

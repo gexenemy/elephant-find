@@ -60,7 +60,6 @@ export function setupClockDialLight(scene) {
   lightMaterial(dial, false, uniforms)
   let started = 0
   let reduced = false
-  let sound
 
   function update() {
     if (!uniforms.dialLit.value) return
@@ -80,20 +79,15 @@ export function setupClockDialLight(scene) {
     }
   }
 
-  function playIfHit(object) {
+  function playIfHit(object, sceneSounds) {
     for (let part = object; part; part = part.parent) {
       if (part !== root) continue
       if (!uniforms.dialLit.value) {
         reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         started = performance.now()
         uniforms.dialLit.value = 1
-        sound ??= new Audio('sounds/cue-03.mp3')
-        sound.volume = 0.38
-        // Reduced motion lights the current hour immediately. Play just the settling click.
-        sound.currentTime = reduced ? SETTLE_AT - 0.06 : 0
-        sound.play().catch(error => {
-          if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.warn('Clock sound:', error)
-        })
+        // Reduced motion starts at the settling click on the original timeline.
+        sceneSounds.play(3, { offset: reduced ? SETTLE_AT - 0.06 : 0 })
       }
       return true
     }

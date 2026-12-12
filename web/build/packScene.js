@@ -100,7 +100,6 @@ export async function packScene(file) {
 
   const ids = new Map()
   const parts = []
-  let offset = 0
   const oldCount = doc.bufferViews.length
   doc.bufferViews = doc.bufferViews.filter((view, id) => {
     if (!used.has(id)) return false
@@ -109,14 +108,21 @@ export async function packScene(file) {
     const data = replacements.get(id) ?? bin.subarray(byteOffset, byteOffset + byteLength)
     ids.set(id, parts.length)
     parts.push(data)
-    view.byteOffset = offset
     view.byteLength = data.length
-    offset += align4(data.length)
     return true
   })
   for (const ref of refs) {
     if (!ids.has(ref.bufferView)) throw new Error('Missing GLB bufferView ' + ref.bufferView)
     ref.bufferView = ids.get(ref.bufferView)
+  }
+  // Keep view indices stable, but put the bytes needed for meshes and animations
+  // before the images. The browser can then compile the real scene during transfer.
+  const images = new Set(doc.images.map(image => image.bufferView))
+  const order = parts.map((_, i) => i).sort((a, b) => Number(images.has(a)) - Number(images.has(b)))
+  let offset = 0
+  for (const id of order) {
+    doc.bufferViews[id].byteOffset = offset
+    offset += align4(parts[id].length)
   }
   doc.buffers[0].byteLength = offset
   const packed = writeScene(doc, parts)

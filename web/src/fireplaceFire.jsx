@@ -16,10 +16,10 @@ export const fireEnabled = new URLSearchParams(window.location.search).get('fire
 const ROAST_BOX = { x0: 1230, y0: 352, x1: 1630, y1: 672 }
 const FLAME_HIT = { x0: 1225, y0: 402, x1: 1427, y1: 602 }
 
-export default function FireplaceFire({ frame, interactive }) {
+export default function FireplaceFire({ sceneSounds, frame, interactive }) {
+  useEffect(() => () => sceneSounds.stop('marshmallow-sizzle.mp3'), [sceneSounds])
   const glowRef = useRef(null)
   const fireRef = useRef(null)
-  const sizzleRef = useRef(null)
   const [roasting, setRoasting] = useState(false)
 
   const s = Math.max(frame.fw / IMG_W, frame.fh / IMG_H)
@@ -59,26 +59,15 @@ export default function FireplaceFire({ frame, interactive }) {
     return () => { dead = true; cancelAnimationFrame(raf) }
   }, [s])
 
-  useEffect(() => {
-    const sound = sizzleRef.current
-    sound.volume = 0.45
-    return () => sound.pause()
-  }, [])
-
   function startRoast() {
     if (roasting) return
     setRoasting(true)
-    const sound = sizzleRef.current
-    // The track's quiet lead-in matches the first 24% of hearth-brown.
-    sound.currentTime = 0
-    sound.play().catch(error => {
-      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.warn('Marshmallow sizzle:', error)
-    })
+    // The quiet lead-in matches the skewer approaching the painted fire.
+    sceneSounds.play('marshmallow-sizzle.mp3')
   }
 
   return (
     <>
-      <audio ref={sizzleRef} src="sounds/marshmallow-sizzle.mp3" preload="auto" />
       <canvas ref={glowRef} className="fire-glow" style={{ ...rect(GLOW_BOX), mixBlendMode: 'screen' }} />
       <canvas ref={fireRef} className="fire-flames" style={rect(FIRE_BOX)} />
       <div className="hearth-roast" aria-hidden="true" style={rect(ROAST_BOX)}>

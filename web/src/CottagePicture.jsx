@@ -27,25 +27,20 @@ function drawSmoke(ctx, time) {
   }
 }
 
-export default function CottagePicture({ frame }) {
+export default function CottagePicture({ sceneSounds, frame }) {
   const overlay = useRef(null)
-  const crackle = useRef(null)
   const raf = useRef(0)
   useEffect(() => {
-    const sound = crackle.current
     return () => {
-      sound.pause()
+      sceneSounds.stop('cottage-crackle.wav')
       cancelAnimationFrame(raf.current)
       raf.current = 0
     }
-  }, [])
+  }, [sceneSounds])
   const scale = Math.max(frame.fw / 1917, frame.fh / 1080)
   const play = () => {
     if (raf.current) return
-    crackle.current.currentTime = 0
-    crackle.current.play().catch(error => {
-      if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') console.warn('Cottage crackle:', error)
-    })
+    sceneSounds.play('cottage-crackle.wav')
     const ctx = overlay.current.getContext('2d')
     ctx.setTransform(2, 0, 0, 2, 0, 0)
     const start = performance.now()
@@ -73,7 +68,6 @@ export default function CottagePicture({ frame }) {
     // Keep the horse and lantern in front of the bottom edge clickable.
     clipPath: 'polygon(0 0,100% 0,100% 74%,92% 74%,85% 100%,50% 100%,50% 91%,37% 91%,37% 100%,0 100%)',
   }}>
-    <audio ref={crackle} src="sounds/cottage-crackle.wav" preload="auto" />
     <canvas ref={overlay} width={width * 2} height={height * 2}
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
   </button>

@@ -10,11 +10,8 @@ const width = Math.max(...rows.map(row => row.bounds[2])) - left
 const height = Math.max(...rows.map(row => row.bounds[3])) - top
 
 // The books are painted into the room. Keep their animated layer below the 3D clock and plant.
-export default function BookcaseSurprises({ ref, frame, background }) {
+export default function BookcaseSurprises({ sceneSounds, ref, frame, background }) {
   const canvas = useRef(null)
-  const knocks = useRef(null)
-  const rustle = useRef(null)
-  const footsteps = useRef(null)
   const active = useRef(new Map())
   const raf = useRef(0)
   const scale = Math.max(frame.fw / 1917, frame.fh / 1080)
@@ -32,7 +29,7 @@ export default function BookcaseSurprises({ ref, frame, background }) {
       for (const [row, play] of active.current) {
         const t = (now - play.startTime) / 1000
         if (t >= play.duration) {
-          if (play.reduced) play.sound?.pause()
+          if (play.reduced) sceneSounds.stop(play.sound)
           active.current.delete(row)
           continue
         }
@@ -52,12 +49,9 @@ export default function BookcaseSurprises({ ref, frame, background }) {
         const row = rows.find(candidate => candidate.hit(x, y))
         if (!row || active.current.has(row)) return
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        const sound = row === bookDomino ? knocks.current : row === bookBookmark ? rustle.current : footsteps.current
+        const sound = row === bookDomino ? 'book-domino.wav' : row === bookBookmark ? 'book-ribbon.wav' : 2
         // In the shorter scene the fox appears at the pot at 0.86 s, on the last footfall.
-        sound.currentTime = row === bookFox && reduced ? 1.84 : 0
-        sound.play().catch(error => {
-          if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.warn('Bookcase sound:', error)
-        })
+        sceneSounds.play(sound, { offset: row === bookFox && reduced ? 1.84 : 0 })
         active.current.set(row, {
           state: row.start(x, y),
           startTime: performance.now(),
@@ -67,24 +61,19 @@ export default function BookcaseSurprises({ ref, frame, background }) {
         if (!raf.current) raf.current = requestAnimationFrame(paint)
       },
     }
-  }, [background])
+  }, [background, sceneSounds])
 
   useLayoutEffect(() => {
     const playing = active.current
-    const sounds = [knocks.current, rustle.current, footsteps.current]
-    footsteps.current.volume = 0.42
     return () => {
       cancelAnimationFrame(raf.current)
       raf.current = 0
+      for (const id of ['book-domino.wav', 'book-ribbon.wav', 2]) sceneSounds.stop(id)
       playing.clear()
-      for (const sound of sounds) sound.pause()
     }
-  }, [])
+  }, [sceneSounds])
 
-  return <>
-    <audio ref={knocks} src="sounds/book-domino.wav" preload="auto" />
-    <audio ref={rustle} src="sounds/book-ribbon.wav" preload="auto" />
-    <audio ref={footsteps} src="sounds/cue-02.mp3" preload="auto" />
+  return (
     <canvas ref={canvas} className="bookcase-art" aria-hidden="true"
       width={Math.max(1, Math.round(width * density))} height={Math.max(1, Math.round(height * density))}
       style={{
@@ -93,5 +82,5 @@ export default function BookcaseSurprises({ ref, frame, background }) {
         top: (frame.fh - 1080 * scale) / 2 + top * scale,
         width: width * scale, height: height * scale,
       }} />
-  </>
+  )
 }

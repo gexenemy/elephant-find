@@ -74,13 +74,10 @@ export function setupWebTechGlow(scene) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let elapsed = null
   const effect = {
-    pulse(chime) {
+    pulse(playChime) {
       if (elapsed !== null) return false
       elapsed = 0
-      if (chime) {
-        chime.currentTime = 0
-        chime.play().catch(error => console.warn('Web Tech chime:', error))
-      }
+      playChime()
       return !motion.matches
     },
     update(dt) {

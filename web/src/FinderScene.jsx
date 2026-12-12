@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { GLB_URL, SceneLoader, reportProgress } from './sceneLoader.js'
 import { applyBlenderCamera } from './blenderCamera.js'
 import { gameRoot, isTreeCanopy, params, prepareHybrid, prepareScene } from './sceneSetup.js'
 import { interactiveRoot, setupSnowGlobes } from './snowGlobe.js'
@@ -24,20 +24,8 @@ import { setupFireflies } from './fireflies.js'
 import { setupCandleBlow } from './candleBlow.js'
 import { setupLanternFlare } from './lanternFlare.js'
 import { setupFlameEscape } from './flameEscape.js'
-import { createSceneSounds } from './sceneSounds.js'
 
-const sceneLink = document.getElementById('finder-scene')
-export const GLB_URL = sceneLink?.getAttribute('href') ?? 'hybrid.glb'
-// FileLoader counts decoded bytes. Content-Length on Pages describes the gzip stream.
-const sceneBytes = Number(sceneLink?.dataset.bytes) || 0
-
-class SceneLoader extends GLTFLoader {
-  parse(data, ...args) {
-    // At this point FileLoader has read the complete ArrayBuffer, even on a cache hit.
-    reportProgress({ loaded: data.byteLength, done: true })
-    return super.parse(data, ...args)
-  }
-}
+export { GLB_URL }
 const CACHE_ROOM_SHADOWS = params.shadows
 const IDLE_SHADOW_INTERVAL = 0.1 // seconds between updates for the sleeping cat and clock hands
 const FOUND_GLOW = new THREE.Color(1.0, 0.78, 0.35)
@@ -53,41 +41,7 @@ const CANDY_CRUNCH_VARIANTS = [
   { rate: 1.03, gain: 0.98 },
 ]
 
-function usePropSound(scene, objectName, url, volume) {
-  const ref = useRef(null)
-  useEffect(() => {
-    if (!scene.getObjectByName(objectName)) return
-    const sound = new Audio(url)
-    sound.volume = volume
-    ref.current = sound
-    return () => {
-      sound.pause()
-      ref.current = null
-    }
-  }, [scene, objectName, url, volume])
-  return ref
-}
-
-function replayPropSound(sound) {
-  if (!sound) return
-  sound.currentTime = 0
-  sound.play().catch(error => console.warn('Prop sound:', sound.src, error))
-}
-
-function playCandyCrunch(sound, remaining) {
-  if (!sound) return
-  if (!remaining.length) remaining.push(...CANDY_CRUNCH_VARIANTS)
-  // Also avoid repeating the last bite when a fresh cane appears.
-  const choices = remaining.filter(({ rate }) => Math.abs(rate - sound.playbackRate) > 0.001)
-  const variant = choices[Math.floor(Math.random() * choices.length)]
-  remaining.splice(remaining.indexOf(variant), 1)
-  sound.preservesPitch = false
-  sound.playbackRate = variant.rate
-  sound.volume = CANDY_CRUNCH_VOLUME * variant.gain
-  replayPropSound(sound)
-}
-
-export default function FinderScene({ onFound, onReady, onPaintedPress, frame }) {
+export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPress, frame }) {
   // the 4th argument reports download progress to the start screen (intro.jsx)
   const gltf = useLoader(SceneLoader, GLB_URL, undefined, reportProgress)
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
@@ -109,16 +63,9 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   const set = useThree((s) => s.set)
   const size = useThree((s) => s.size)
   const gl = useThree((s) => s.gl)
-  const [sceneSounds] = useState(createSceneSounds)
-  useEffect(() => () => sceneSounds.dispose(), [sceneSounds])
   const pops = useRef([])
   const shadowActions = useRef(new Set())
   const lastShadowTime = useRef(-Infinity)
-  const catMeow = usePropSound(gltf.scene, 'Window_Cat40_Root', 'sounds/cat_meow.mp3', 0.65)
-  const snowflakeChime = usePropSound(gltf.scene, SNOWFLAKE_ROOT, 'sounds/snowflake-ice.mp3', 0.9)
-  const starBell = usePropSound(gltf.scene, OUTLINE_STAR_ROOT, 'sounds/star-brass-bell.mp3', 0.23)
-  const heartbeat = usePropSound(gltf.scene, HEART_ROOT, 'sounds/heart-double-beat.mp3', 0.33)
-  const gingerbreadThread = usePropSound(gltf.scene, 'Tree_Gingerbread_Hang', 'sounds/gingerbread-thread.mp3', 0.7)
   // Little burst of falling sparkles for toys tagged with sparkle (the red ball on the tree), see sparkle.js
   const sparkles = useMemo(() => setupSparkles(gltf.scene), [gltf])
   // Heart on the tree: every click sends out a glowing heart-shaped aura in the next garland colour (aura.js)
@@ -130,19 +77,15 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   const glows = useMemo(() => (ornaments, setupGlowCycles(gltf.scene)), [gltf, ornaments])
   // Candy cane on the tree: eaten bite by bite, then a new one drops from the branches (candy.js)
   const candies = useMemo(() => setupCandies(gltf.scene, sparkles), [gltf, sparkles])
-  const candyCrunch = usePropSound(gltf.scene, 'Tree_Cane24_Hang', 'sounds/candy-crunch.mp3', CANDY_CRUNCH_VOLUME)
   const remainingCrunchVariants = useRef([])
+  const lastCrunchRate = useRef(1)
   // Red ball with the gold snowflake: a click frosts it over, then the frost melts (frost.js)
   const frosts = useMemo(() => setupFrost(gltf.scene), [gltf])
-  const frostCrackle = usePropSound(gltf.scene, 'Tree_Ball26_Hang', 'sounds/frost-crackle.mp3', 0.34)
   // Ball with holly: the berries light up and run round like a tiny garland (berryLights.js)
   const berries = useMemo(() => setupBerryLights(gltf.scene), [gltf])
-  const hollyBells = usePropSound(gltf.scene, 'Tree_Ball32_Hang', 'sounds/holly-bells.mp3', 0.27)
   const webTech = useMemo(() => setupWebTechGlow(gltf.scene), [gltf])
-  const webTechChime = usePropSound(gltf.scene, 'Tree_WebTech', 'sounds/web-tech-glass.mp3', 0.42)
   // Golden pine cone: a band of golden light runs down it, golden pollen falls off (goldShimmer.js)
   const shimmers = useMemo(() => setupGoldShimmer(gltf.scene, camera), [gltf, camera])
-  const pineconeRustle = usePropSound(gltf.scene, 'Tree_Cone33_Hang', 'sounds/pinecone-rustle.mp3', 0.78)
   // Clock on the bookcase shelf: the hands show the computer's local time (clock.js)
   const clocks = useMemo(() => setupClocks(gltf.scene), [gltf])
   const dialLight = useMemo(() => setupClockDialLight(gltf.scene), [gltf])
@@ -171,11 +114,10 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     if (camera) applyBlenderCamera(camera, size.width, size.height, frame)
   }, [camera, size.width, size.height, frame])
 
-  // Warm-up before the scene is shown: the first frame used to upload all textures (~26 Mpx) and compile all
-  // shaders in one go - ~3 s with the main thread frozen (the start screen stuttered). Now textures are uploaded
-  // a few at a time between frames and shaders compile in parallel (compileAsync), then the scene is attached.
-  // Progress goes to the start screen as 'finder:progress' with stage 'warm'.
+  // The packed scene has its materials before their pixels arrive. Compile the scene
+  // and outline then, but keep the scene detached until the textures and mask are ready.
   const [warm, setWarm] = useState(false)
+  const [loadError, setLoadError] = useState(null)
   useLayoutEffect(() => {
     if (!warm || !CACHE_ROOM_SHADOWS) return
     const previous = gl.shadowMap.autoUpdate
@@ -191,6 +133,8 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   }, [warm, gl])
   useEffect(() => {
     let cancelled = false
+    // Install after the individual toys have cloned and customized their materials.
+    if (CACHE_ROOM_SHADOWS) skipUnusedShadowSampling(gltf.scene)
     const texs = new Set()
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return
@@ -201,21 +145,41 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     const list = [...texs]
     const n = list.length + 1
     const report = (k) => window.dispatchEvent(new CustomEvent('finder:progress', { detail: { stage: 'warm', k, n } }))
-    let i = 0
-    const step = () => {
-      if (cancelled) return
-      const t0 = performance.now()
-      while (i < list.length && performance.now() - t0 < 24) gl.initTexture(list[i++])
-      report(i)
-      if (i < list.length) { setTimeout(step, 0); return }
-      const done = () => { if (!cancelled) { report(n); setWarm(true) } }
-      if (!gl.compileAsync) { done(); return }
-      Promise.all([gl.compileAsync(gltf.scene, camera), outlines.compileMask()])
-        .then(() => { if (!cancelled) outlines.warmMask() })
-        .then(done, (error) => { console.warn('Scene warm-up failed', error); done() })
+    const compile = async () => {
+      if (!gl.compileAsync) return false
+      try {
+        await Promise.all([gl.compileAsync(gltf.scene, camera), outlines.compileMask()])
+        return true
+      } catch (error) {
+        console.warn('Scene compilation failed', error)
+        return false
+      }
     }
-    setTimeout(step, 0)
-    return () => { cancelled = true }
+    const warmUp = async () => {
+      const early = gltf.imagesReady && compile()
+      await gltf.imagesReady
+      let i = 0
+      while (i < list.length) {
+        if (cancelled) return
+        const t0 = performance.now()
+        while (i < list.length && performance.now() - t0 < 24) gl.initTexture(list[i++])
+        report(i)
+        if (i < list.length) await new Promise(resolve => setTimeout(resolve, 0))
+      }
+      if (cancelled) return
+      const compiled = await (early ?? compile())
+      if (cancelled) return
+      if (compiled) {
+        try { outlines.warmMask() }
+        catch (error) { console.warn('Mask warm-up failed', error) }
+      }
+      report(n)
+      setWarm(true)
+    }
+    const timer = setTimeout(() => warmUp().catch(error => {
+      if (!cancelled) setLoadError(error)
+    }), 0)
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [gltf, gl, camera, outlines])
 
   useEffect(() => {
@@ -281,16 +245,22 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
   const playOnce = (toy) => {
     if (toy.userData.candy) {
       if (!candies.bite(toy)) return
-      playCandyCrunch(candyCrunch.current, remainingCrunchVariants.current)
+      const remaining = remainingCrunchVariants.current
+      if (!remaining.length) remaining.push(...CANDY_CRUNCH_VARIANTS)
+      const choices = remaining.filter(v => v.rate !== lastCrunchRate.current)
+      const variant = choices[Math.floor(Math.random() * choices.length)]
+      remaining.splice(remaining.indexOf(variant), 1)
+      lastCrunchRate.current = variant.rate
+      sceneSounds.play('candy-crunch.mp3', { rate: variant.rate, volume: CANDY_CRUNCH_VOLUME * variant.gain })
     }
     if (toy.userData.aura) {
       auras.pulse(toy) // every click, even while the sway is still playing
-      if (toy.name === HEART_ROOT) replayPropSound(heartbeat.current)
-      if (toy.name === OUTLINE_STAR_ROOT) replayPropSound(starBell.current)
+      if (toy.name === HEART_ROOT) sceneSounds.play('heart-double-beat.mp3')
+      if (toy.name === OUTLINE_STAR_ROOT) sceneSounds.play('star-brass-bell.mp3')
     }
     if (toy.userData.glow_cycle) {
       glows.pulse(toy) // every click: next colour
-      if (toy.name === SNOWFLAKE_ROOT) replayPropSound(snowflakeChime.current)
+      if (toy.name === SNOWFLAKE_ROOT) sceneSounds.play('snowflake-ice.mp3')
       if (toy.name === 'Tree_Ball19_Hang') sceneSounds.play(52)
       if (toy.name === 'Tree_FlakeToy_Hang') sceneSounds.play(53)
     }
@@ -300,16 +270,16 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     toy.userData.played = true
     toy.userData.__actions = []
     if (toy.userData.sparkle) sparkles.burst(toy)
-    if (toy.userData.frost && frosts.pulse(toy)) replayPropSound(frostCrackle.current)
+    if (toy.userData.frost && frosts.pulse(toy)) sceneSounds.play('frost-crackle.mp3')
     if (toy.userData.berry_lights) {
       const shouldSway = berries.pulse(toy)
-      replayPropSound(hollyBells.current)
+      sceneSounds.play('holly-bells.mp3')
       if (!shouldSway) return
     }
-    if (toy.userData.webtech_glow && webTech && !webTech.pulse(webTechChime.current)) return
+    if (toy.userData.webtech_glow && webTech && !webTech.pulse(() => sceneSounds.play('web-tech-glass.mp3'))) return
     if (toy.userData.gold_shimmer) {
       shimmers.pulse(toy)
-      replayPropSound(pineconeRustle.current)
+      sceneSounds.play('pinecone-rustle.mp3')
     }
     if (toy.userData.fireflies && fireflies.pulse(toy)) sceneSounds.play(26)
     if (toy.userData.candle_blow && candles.pulse(toy)) sceneSounds.play(17)
@@ -320,13 +290,14 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
       const clip = THREE.AnimationClip.findByName(gltf.animations, n)
       if (!clip) continue
       toy.userData.__actions.push(playClickClip(clip))
-      if (clip.name === 'GingerTwirl') replayPropSound(gingerbreadThread.current)
+      if (clip.name === 'GingerTwirl') sceneSounds.play('gingerbread-thread.mp3')
     }
     if (toy.userData.anim_idle) idles.onPlay(toy)
-    if (toy.name === 'Window_Cat40_Root') replayPropSound(catMeow.current)
+    if (toy.name === 'Window_Cat40_Root') sceneSounds.play('cat_meow.mp3')
   }
 
   useFrame((state, dt) => {
+    if (!warm) return
     mixer.update(dt)
     // Include the frame on which a one-shot reaches its final pose, also when several clips overlap.
     let casterMoved = shadowActions.current.size > 0 || pops.current.length > 0
@@ -421,7 +392,7 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
       if (root?.userData.click_through) continue
       if (root?.userData.game_role === 'hidden_target') markFound(root, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
       else if (hit.object.userData.hybrid_role === 'occluder') onPaintedPress(e.nativeEvent)
-      else if (!dialLight?.playIfHit(hit.object)) {
+      else if (!dialLight?.playIfHit(hit.object, sceneSounds)) {
         const toy = interactiveRoot(hit.object) // decor one can play with (snow globe, wrapped teddy)
         if (toy?.userData.interactive === 'anim') playOnce(toy)
         else if (toy) {
@@ -438,11 +409,33 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
     onPaintedPress(e.nativeEvent)
   }
 
+  if (loadError) throw loadError
   return warm ? <primitive object={gltf.scene} onPointerDown={handlePointerDown} /> : null
 }
 
-function reportProgress({ loaded, done = false }) {
-  const detail = { loaded, total: done ? loaded : sceneBytes, done }
-  window.__finderProgress = { ...detail, n: (window.__finderProgress?.n ?? 0) + 1 }
-  window.dispatchEvent(new CustomEvent('finder:progress', { detail }))
+// Only the painted room receives shadows. Three still compiles the full point-light
+// shadow filter for each lit material, even when receiveShadow is always false.
+// Keep casting and the room's ShadowMaterial intact, including shared receivers.
+const simplified = new WeakSet()
+function skipUnusedShadowSampling(scene) {
+  const candidates = new Set()
+  const receivers = new Set()
+  scene.traverse((object) => {
+    for (const material of [].concat(object.material)) {
+      if (!material?.isMeshStandardMaterial) continue
+      if (object.receiveShadow) receivers.add(material)
+      else candidates.add(material)
+    }
+  })
+  for (const material of candidates) {
+    if (receivers.has(material) || simplified.has(material)) continue
+    const compile = material.onBeforeCompile
+    const key = material.customProgramCacheKey()
+    material.onBeforeCompile = function (shader, renderer) {
+      compile.call(this, shader, renderer)
+      shader.shadowMapEnabled = false
+    }
+    material.customProgramCacheKey = () => key + '-no-receive'
+    simplified.add(material)
+  }
 }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 // Coordinates in the 69 × 88 print, taken from the room painting.
 const width = 69, height = 88
@@ -74,9 +74,9 @@ function drawBird(ctx, parts, turn, flap) {
   drawPart(ctx, parts.face, 46, 20, -0.24 * turn, 1 - 0.15 * turn)
 }
 
-export default function BullfinchPicture({ frame, background }) {
+export default function BullfinchPicture({ sceneSounds, frame, background }) {
+  useEffect(() => () => sceneSounds.stop('bullfinch.wav'), [sceneSounds])
   const output = useRef(null)
-  const chirp = useRef(null)
   const parts = useRef(null)
   const raf = useRef(0)
   // Use the same canvas and composite for the resting pose and every moving frame.
@@ -99,10 +99,7 @@ export default function BullfinchPicture({ frame, background }) {
   const scale = Math.max(frame.fw / 1917, frame.fh / 1080) // .bg uses object-fit: cover
   const play = () => {
     if (raf.current || !parts.current) return
-    chirp.current.currentTime = 0
-    chirp.current.play().catch(error => {
-      if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') console.warn('Bullfinch chirp:', error)
-    })
+    sceneSounds.play('bullfinch.wav')
     const ctx = output.current.getContext('2d')
     const start = performance.now()
     const tick = now => {
@@ -125,7 +122,6 @@ export default function BullfinchPicture({ frame, background }) {
     top: (frame.fh - 1080 * scale) / 2 + 164 * scale - frame.oy,
     width: 90 * scale, height: 108 * scale,
   }}>
-    <audio ref={chirp} src="sounds/bullfinch.wav" preload="auto" />
     <canvas ref={output} width={width} height={height} style={{
       position: 'absolute', left: 10 * scale, top: 10 * scale, width: width * scale, height: height * scale,
     }} />

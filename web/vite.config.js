@@ -20,9 +20,10 @@ function sceneAsset() {
       if (!building) return
       this.addWatchFile(source)
       const { packScene } = await import('./build/packScene.js')
-      const bytes = await packScene(fs.readFileSync(source))
+      const original = fs.readFileSync(source)
+      const bytes = await packScene(original)
       const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12)
-      release = { href: './hybrid.glb?v=' + version, size: bytes.length }
+      release = { href: './hybrid.glb?v=' + version, size: bytes.length, stream: bytes !== original }
       // Rollup writes the packed asset over Vite's publicDir copy in the output only.
       this.emitFile({ type: 'asset', fileName: 'hybrid.glb', source: bytes })
     },
@@ -34,6 +35,7 @@ function sceneAsset() {
         attrs: {
           id: 'finder-scene', rel: 'preload', as: 'fetch', crossorigin: 'anonymous',
           fetchpriority: 'low', href: asset.href, 'data-bytes': String(asset.size),
+          ...(asset.stream && { 'data-stream': '1' }),
         },
       }]
     },

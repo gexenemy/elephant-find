@@ -22,6 +22,7 @@ import FoundPanel from './foundPanel.jsx'
 import './fontTest.js' // test: one font for all live text (?font=off = original fonts, Shift+F = next)
 import { showFoundStitch } from './mittenCursor.js'
 import { CARDS, CardEffectsWarmup, CardReveal, CardViewer } from './cards.jsx'
+import { createSceneSounds } from './sceneSounds.js'
 import { createCardMusic } from './cardMusic.js'
 
 const MUSIC_TRACKS = [
@@ -46,6 +47,16 @@ const TONE_MAPPINGS = {
 }
 
 export default function App() {
+  const [sceneSounds] = useState(createSceneSounds)
+  useEffect(() => {
+    sceneSounds.prepare()
+    const gestures = ['pointerdown', 'click', 'keydown']
+    for (const event of gestures) window.addEventListener(event, sceneSounds.unlock, true)
+    return () => {
+      for (const event of gestures) window.removeEventListener(event, sceneSounds.unlock, true)
+      sceneSounds.dispose()
+    }
+  }, [sceneSounds])
   const music = useRef(null)
   const [fanfarePlaying, setFanfarePlaying] = useState(false)
   const controlClick = useRef(null)
@@ -229,14 +240,14 @@ export default function App() {
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
           <img ref={background} className="bg" src={BG} alt="" draggable={false} />
           {ready && started && !reveal && !viewCard && !reward &&
-            <BookcaseSurprises ref={books} frame={frame} background={background} />}
+            <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} />}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
-          {snowEnabled && <WindowSnow frame={frame} interactive={!!ready && started} />}
+          {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started} />}
           {ready && started && !reveal && !viewCard && !reward && <WindowFrost frame={frame} />}
           {/* live multicoloured garland on the tree (painted bulbs removed from the bg by tools/garland_off.py) */}
           <TreeLights frame={frame} />
           {/* live fire (on by default, ?fire=0 = off) in the painted fireplace - swaying flame, rising tongues, sparks, breathing light */}
-          {fireEnabled && <FireplaceFire frame={frame} interactive={!!ready && started} />}
+          {fireEnabled && <FireplaceFire sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started} />}
           {showRef && <img className="ref" src="/__ref/renders/hybrid_composite_wide.png" alt="" />}
         </div>
         <Canvas
@@ -250,7 +261,7 @@ export default function App() {
           }}
         >
           <Suspense fallback={null}>
-            <FinderScene onReady={onReady} onFound={onFound} onPaintedPress={pressBooks} frame={frame} />
+            <FinderScene sceneSounds={sceneSounds} onReady={onReady} onFound={onFound} onPaintedPress={pressBooks} frame={frame} />
           </Suspense>
           {params.bloom && (
             <EffectComposer multisampling={4} ref={(c) => (window.__composer = c)}>
@@ -266,8 +277,8 @@ export default function App() {
           )}
         </Canvas>
         {ready && started && <>
-          <BullfinchPicture frame={frame} background={background} />
-          <CottagePicture frame={frame} />
+          <BullfinchPicture sceneSounds={sceneSounds} frame={frame} background={background} />
+          <CottagePicture sceneSounds={sceneSounds} frame={frame} />
         </>}
         {!ready && <div className="loading">Загрузка сцены…</div>}
         {ready && (
