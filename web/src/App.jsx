@@ -323,7 +323,7 @@ export default function App() {
           onDone={finishCardReveal} />
       )}
       {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
-      <FoundFx ref={fx} />
+      <FoundFx ref={fx} sceneSounds={sceneSounds} />
       <RewardCard open={reward} total={total} onClose={closeReward} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>

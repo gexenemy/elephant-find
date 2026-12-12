@@ -253,7 +253,9 @@ html, body { overflow: hidden; }
   animation: intro-btn-in .7s cubic-bezier(.2,.9,.25,1.4) both, intro-btn-pulse 2.2s ease-in-out .8s infinite; }
 .intro-start::after { content: ''; position: absolute; inset: -40% -20%; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%);
   transform: translateX(-100%); animation: intro-btn-shine 3s ease-in-out .9s infinite; }
-.intro-start:hover { filter: brightness(1.08); }
+/* Brighten the button directly to avoid a new filtered layer at the first hover. */
+.intro-start:hover { color: #3f1705; border-color: #fff9b3;
+  background: linear-gradient(180deg, #ffffc7 0%, #ffe16a 40%, #f5a630 100%); }
 .intro-start:active { transform: scale(.97); }
 @keyframes intro-btn-in { from { opacity: 0; transform: scale(.4) translateY(20%); } to { opacity: 1; transform: none; } }
 @keyframes intro-btn-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(120,45,10,.85), 0 .8vh 2.4vh rgba(0,0,0,.5), 0 0 2vh rgba(255,190,80,.45); }
@@ -473,5 +475,5 @@ html.mc-on, html.mc-on * { cursor: none !important; }
   16.4% 13.9%, 18.7% 14.2%, 21% 15%, 46.8% 27%, 52% 29%, 100% 29%, 100% 100%, 0 100%); }
 .mc-thread { opacity: 0; filter: brightness(1.95) saturate(.78);
   mask-image: radial-gradient(ellipse 20% 20% at 48% 48%, #000 32%, transparent 98%); }
-.mc-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9999; pointer-events: none; }
+.mc-fx { position: fixed; top: 0; left: 0; z-index: 9999; pointer-events: none; }
 .intro-webtech { position: absolute; z-index: 1; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: clamp(88px, 13vw, 170px); height: auto; pointer-events: none; }

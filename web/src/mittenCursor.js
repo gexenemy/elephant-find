@@ -55,17 +55,31 @@ function setup() {
   const cv = document.createElement('canvas')
   cv.className = 'mc-fx'
   document.body.appendChild(cv)
-  const ctx = cv.getContext('2d')
-  let dpr = 1
-  const resize = () => {
-    dpr = Math.min(window.devicePixelRatio || 1, 2)
-    cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr)
-  }
-  resize()
-  window.addEventListener('resize', resize)
-
+  // Prefer a small software surface. The first additive gradient on a GPU canvas
+  // can block presentation for several frames, including the intro transition.
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
   const S = { x: -100, y: -100, parts: [], flashes: [], raf: 0 }
   window.__mittenCursor = S
+
+  // Allow for travel under drag and gravity plus the outer glow. Overlapping
+  // clicks share one surface so their light still adds up in the same pixels.
+  const radius = 48
+  let left, top, right, bottom, dpr
+  const fitBurst = (x, y) => {
+    x = Math.round(x); y = Math.round(y)
+    left = S.raf ? Math.min(left, x - radius) : x - radius
+    top = S.raf ? Math.min(top, y - radius) : y - radius
+    right = S.raf ? Math.max(right, x + radius) : x + radius
+    bottom = S.raf ? Math.max(bottom, y + radius) : y + radius
+    dpr = Math.min(window.devicePixelRatio || 1, 2)
+    cv.style.left = `${left}px`
+    cv.style.top = `${top}px`
+    cv.style.width = `${right - left}px`
+    cv.style.height = `${bottom - top}px`
+    const w = Math.round((right - left) * dpr), h = Math.round((bottom - top) * dpr)
+    if (cv.width !== w) cv.width = w
+    if (cv.height !== h) cv.height = h
+  }
 
   const place = (x, y) => {
     S.x = x; S.y = y
@@ -102,6 +116,7 @@ function setup() {
   const onDown = (e) => {
     if (e.pointerType === 'touch' || e.button > 0) return
     place(e.clientX, e.clientY)
+    fitBurst(S.x, S.y)
     stitchGlint?.cancel()
     stitchGlint = thread.animate([{ opacity: 0 }, { opacity: .96, offset: .32 }, { opacity: 0 }],
       { duration: 250, easing: 'ease-out' })
@@ -138,8 +153,9 @@ function setup() {
   }
   function draw(now) {
     const dt = Math.min((now - last) / 1000, 0.05); last = now
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, innerWidth, innerHeight)
+    ctx.resetTransform()
+    ctx.clearRect(0, 0, cv.width, cv.height)
+    ctx.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr)
     ctx.globalCompositeOperation = 'lighter'
     // click flash: warm glow + thin rays, ~0.4 s
     S.flashes = S.flashes.filter((f) => (f.t += dt) < 0.45)
@@ -174,7 +190,11 @@ function setup() {
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
     if (S.parts.length || S.flashes.length) S.raf = requestAnimationFrame(draw)
-    else { S.raf = 0; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height) }
+    else {
+      S.raf = 0
+      // Release a large surface left by a quick series of distant clicks.
+      if (right - left > radius * 2 || bottom - top > radius * 2) cv.width = cv.height = 0
+    }
   }
 }
 

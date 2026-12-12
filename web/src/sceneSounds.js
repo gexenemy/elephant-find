@@ -62,6 +62,7 @@ const levels = {
   'pinecone-rustle.mp3': 0.78,
   'marshmallow-sizzle.mp3': 0.45,
   'santa-flight.mp3': 1,
+  'counter-chime.mp3': 0.25,
   'bullfinch.wav': 1,
   'cottage-crackle.wav': 1,
   'book-domino.wav': 1,

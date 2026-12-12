@@ -6,7 +6,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
  * light golden pollen drifts up around the elephant and twinkles out, a caption ("Слон найден!  5 из 12") floats
  * up, and a small soft golden mote with a pollen trail flies into the counter (.hud), which flares up (.bump).
  * The golden outline along the elephant's contour is drawn in 3D (foundGlow.js).
- * Usage: <FoundFx ref={fx} />, fx.current.burst(x, y, n, total, box) with client (CSS) coordinates;
+ * Usage: <FoundFx ref={fx} sceneSounds={sceneSounds} />, fx.current.burst(x, y, n, total, box) with client (CSS) coordinates;
  * box = { x0, y0, x1, y1 } - the elephant on screen (optional, otherwise around the click point).
  */
 const rnd = (a, b) => a + Math.random() * (b - a)
@@ -15,7 +15,7 @@ const POLLEN = 34 // motes per find
 const FLY_AT = 0.7 // s: the mote leaves for the counter
 const FLY = 0.9 // s: flight time
 
-const FoundFx = forwardRef(function FoundFx(_, ref) {
+const FoundFx = forwardRef(function FoundFx({ sceneSounds }, ref) {
   const cv = useRef(null)
   const caps = useRef(null)
   const st = useRef({ motes: [], orbs: [] })
@@ -42,7 +42,7 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
         S.orbs.push({ x0: x, y0: y, t: -FLY_AT })
         startDrawing.current?.()
       } else {
-        setTimeout(() => bumpHud(), 300)
+        setTimeout(() => { if (caps.current) bumpHud(sceneSounds) }, 300)
       }
       // caption
       const el = document.createElement('div')
@@ -125,7 +125,7 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
         speck(x, y, 3.2, 0.7 * fade, '#fff1c8')
         if (Math.random() < 0.6) S.motes.push({ x: x + rnd(-3, 3), y: y + rnd(-3, 3), vx: rnd(-10, 10), vy: rnd(-10, 6), sway: rnd(0, 6.3), sw: 2, life: rnd(0.4, 0.8), age: 0, s: rnd(0.7, 1.4), c: COLORS[(Math.random() * 4) | 0], tw: 8 })
         if (u >= 1) {
-          bumpHud()
+          bumpHud(sceneSounds)
           for (let i = 0; i < 10; i++) {
             const a = rnd(0, Math.PI * 2), sp = rnd(15, 45)
             S.motes.push({ x: tx, y: ty, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, sway: rnd(0, 6.3), sw: 2, life: rnd(0.6, 1.0), age: 0, s: rnd(0.8, 1.5), c: COLORS[i % 4], tw: 8 })
@@ -150,7 +150,7 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
       if (raf !== null) cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
     }
-  }, [])
+  }, [sceneSounds])
 
   return (
     <>
@@ -160,12 +160,14 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
   )
 })
 
-function bumpHud() {
+function bumpHud(sceneSounds) {
   const h = document.querySelector('.hud')
   if (!h) return
   h.classList.remove('bump')
   void h.offsetWidth // restart the CSS animation
   h.classList.add('bump')
+  // Follow the actual arrival frame, even when the flight slows down.
+  sceneSounds.play('counter-chime.mp3')
 }
 
 export default FoundFx
