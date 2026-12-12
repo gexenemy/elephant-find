@@ -241,7 +241,11 @@ html, body { overflow: hidden; }
 .puff.p2 { animation-delay: .55s; } .puff.p3 { animation-delay: 1.1s; }
 @keyframes intro-puff { 0% { opacity: 0; transform: translate(0,0) scale(.4); } 15% { opacity: .9; }
   100% { opacity: 0; transform: translate(-90%, -170%) scale(1.5); } }
-.intro-flash { position: absolute; inset: 0; border-radius: 999px; background: rgba(255,250,225,.9); opacity: 0; pointer-events: none; }
+/* .intro-track clips the flash. A second rounded clip stalls the first frame in Edge. */
+/* The uniform gradient and near-zero opacity let Edge paint the flash during loading. */
+.intro-flash { position: absolute; inset: 0; background: linear-gradient(#fffae1e6, #fffae1e6);
+  opacity: 0; will-change: opacity; pointer-events: none; }
+.intro:not(.done) .intro-flash { opacity: .003; }
 .intro.done .intro-flash { animation: intro-flash 1.2s ease-out both; }
 @keyframes intro-flash { 0% { opacity: .85; } 100% { opacity: 0; } }
 .intro.done .puff { animation-duration: .9s; }
@@ -249,7 +253,8 @@ html, body { overflow: hidden; }
 /* Rasterize the rounded border and shadows once during loading. The disabled
    button is below one alpha step and starts its animation only when ready. */
 .intro-start-prep { opacity: .003; pointer-events: none; }
-.intro-start, .intro-start-prep { font: 700 calc(var(--bw) * .038)/1 Georgia, 'Times New Roman', serif; letter-spacing: .04em; color: #3a1505;
+.intro-start, .intro-start-prep { will-change: opacity, transform;
+  font: 700 calc(var(--bw) * .038)/1 Georgia, 'Times New Roman', serif; letter-spacing: .04em; color: #3a1505;
   padding: calc(var(--bw) * .016) calc(var(--bw) * .07); border-radius: 999px; cursor: pointer; border: 2px solid #ffe7a6;
   background: linear-gradient(180deg, #fff1b8 0%, #ffd062 40%, #e39a2c 100%); position: relative; overflow: hidden;
   box-shadow: 0 0 0 3px rgba(120,45,10,.85), 0 .8vh 2.4vh rgba(0,0,0,.5), 0 0 3vh rgba(255,190,80,.55); }
