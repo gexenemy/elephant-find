@@ -3,9 +3,25 @@ import react from '@vitejs/plugin-react'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
+import { sceneSoundIds, urlFor } from './src/sceneSounds.js'
 
 // The working Blender scene is finder_hybrid.blend. Game assets live in export/ beside web/.
 const projectRoot = path.resolve(__dirname, '..')
+const version = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 12)
+
+function packSounds(plugin) {
+  const clips = sceneSoundIds.map(id => {
+    const file = path.join(projectRoot, 'export', urlFor(id))
+    plugin.addWatchFile(file)
+    return fs.readFileSync(file)
+  })
+  // Compress once even when the static host does not gzip binary assets.
+  const source = gzipSync(Buffer.concat(clips))
+  const fileName = `assets/scene-sounds-${version(source)}.bin`
+  plugin.emitFile({ type: 'asset', fileName, source })
+  return { href: './' + fileName, sizes: clips.map(clip => clip.length).join(',') }
+}
 
 function sceneAsset() {
   const source = path.join(projectRoot, 'export', 'hybrid.glb')
@@ -22,15 +38,17 @@ function sceneAsset() {
       const { packScene } = await import('./build/packScene.js')
       const original = fs.readFileSync(source)
       const bytes = await packScene(original)
-      const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12)
-      release = { href: './hybrid.glb?v=' + version, size: bytes.length, stream: bytes !== original }
+      release = {
+        href: './hybrid.glb?v=' + version(bytes), size: bytes.length, stream: bytes !== original,
+        sounds: packSounds(this),
+      }
       // Rollup writes the packed asset over Vite's publicDir copy in the output only.
       this.emitFile({ type: 'asset', fileName: 'hybrid.glb', source: bytes })
     },
     transformIndexHtml() {
       // In dev, re-read the size on every page load after a Blender export.
       const asset = release ?? { href: './hybrid.glb', size: fs.statSync(source).size }
-      return [{
+      const tags = [{
         tag: 'link',
         attrs: {
           id: 'finder-scene', rel: 'preload', as: 'fetch', crossorigin: 'anonymous',
@@ -38,6 +56,11 @@ function sceneAsset() {
           ...(asset.stream && { 'data-stream': '1' }),
         },
       }]
+      if (asset.sounds) tags.push({
+        tag: 'meta',
+        attrs: { id: 'finder-sounds', content: asset.sounds.href, 'data-sizes': asset.sounds.sizes },
+      })
+      return tags
     },
   }
 }

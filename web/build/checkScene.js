@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import sharp from 'sharp'
+import { sceneSoundIds, urlFor } from '../src/sceneSounds.js'
 
 const hash = data => createHash('sha256').update(data).digest('hex')
 
@@ -61,3 +63,23 @@ assert.equal(streamed, packed.length < source.length)
 const result = await graph(packed, streamed)
 assert.deepEqual(result, await graph(source))
 console.log('Verified scene preload, geometry, animations and all %d images.', result.images.length)
+
+const soundTag = html.match(/<meta id="finder-sounds"[^>]+>/)?.[0]
+assert.ok(soundTag, 'Missing sound pack')
+const name = soundTag.match(/content="\.\/(assets\/scene-sounds-[a-f0-9]{12}\.bin)"/)?.[1]
+assert.ok(name, 'Missing versioned sound URL')
+const compressed = readFileSync('dist/' + name)
+assert.equal(name, 'assets/scene-sounds-' + hash(compressed).slice(0, 12) + '.bin')
+const sounds = gunzipSync(compressed)
+const sizes = soundTag.match(/data-sizes="([0-9,]+)"/)[1].split(',').map(Number)
+assert.equal(sizes.length, sceneSoundIds.length)
+let offset = 0
+for (const [i, id] of sceneSoundIds.entries()) {
+  const file = urlFor(id)
+  const original = readFileSync('../export/' + file)
+  assert.ok(original.equals(sounds.subarray(offset, offset + sizes[i])), file)
+  assert.ok(original.equals(readFileSync('dist/' + file)), 'Missing or changed fallback: ' + file)
+  offset += sizes[i]
+}
+assert.equal(offset, sounds.length)
+console.log('Verified all %d sounds and individual fallback files.', sizes.length)

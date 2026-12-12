@@ -68,9 +68,55 @@ const levels = {
   'book-ribbon.wav': 1,
 }
 
-function urlFor(id) {
+// The build and the player use the same order for the recordings in the release pack.
+export const sceneSoundIds = [
+  ...Array.from({ length: 53 }, (_, i) => i + 2),
+  ...Object.keys(levels).filter(key => key.includes('.')),
+]
+
+export function urlFor(id) {
   const name = typeof id === 'number' ? `cue-${String(id).padStart(2, '0')}.mp3` : id
   return `sounds/${name}`
+}
+
+const concurrency = 4
+
+async function readSoundPack(pack, signal, load) {
+  const sizes = pack.dataset.sizes.split(',').map(Number)
+  if (sizes.length !== sceneSoundIds.length || sizes.some(n => !Number.isSafeInteger(n) || n <= 0)) {
+    throw new Error('Invalid sound sizes')
+  }
+  const response = await fetch(pack.content, { signal, priority: 'low' })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader()
+  const bytes = new Uint8Array(sizes.reduce((sum, n) => sum + n, 0))
+  let batch = []
+  let received = 0, offset = 0, index = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes.set(value, received)
+      received += value.length
+      // Short effects can play while the larger WAVs at the end are still arriving.
+      while (index < sizes.length && offset + sizes[index] <= received) {
+        if (signal.aborted) return
+        const end = offset + sizes[index]
+        // decodeAudioData detaches its input, so give each clip its own buffer.
+        batch.push(load(sceneSoundIds[index], 'low', bytes.buffer.slice(offset, end)).ready)
+        index++
+        offset = end
+        if (batch.length === concurrency) {
+          await Promise.all(batch)
+          batch = []
+        }
+      }
+    }
+    if (received !== bytes.length) throw new Error('Incomplete sound pack')
+    await Promise.all(batch)
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
 }
 
 export function createSceneSounds() {
@@ -97,18 +143,33 @@ export function createSceneSounds() {
     if (ctx && ctx.state !== 'running') return ctx.resume().catch(() => {})
   }
 
-  function load(id, priority = 'auto') {
-    if (buffers.has(id)) return buffers.get(id)
+  async function recording(id, signal, priority) {
+    // A click before the pack arrives can still request just the selected recording.
+    const response = await fetch(urlFor(id), { signal, priority })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return response.arrayBuffer()
+  }
+
+  function load(id, priority = 'auto', bytes) {
+    const existing = buffers.get(id)
+    if (existing) {
+      // The pack may overtake an early click's individual request. Decode only once.
+      if (bytes) existing.accept?.(bytes)
+      return existing
+    }
     const ctx = getContext()
     controller ??= new AbortController()
     const { signal } = controller
     const entry = {}
-    entry.ready = fetch(urlFor(id), { signal, priority })
-      .then(response => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        return response.arrayBuffer()
+    const input = bytes ? Promise.resolve(bytes) : new Promise((resolve, reject) => {
+      entry.accept = resolve
+      recording(id, signal, priority).then(resolve, reject)
+    })
+    entry.ready = input
+      .then(data => {
+        delete entry.accept
+        return ctx.decodeAudioData(data)
       })
-      .then(bytes => ctx.decodeAudioData(bytes))
       .then(buffer => { entry.buffer = buffer })
       .catch(error => {
         if (!signal.aborted) {
@@ -125,12 +186,31 @@ export function createSceneSounds() {
     warming = true
     controller ??= new AbortController()
     const { signal } = controller
-    const ids = [...Array.from({ length: 53 }, (_, i) => i + 2), ...Object.keys(levels).filter(key => key.includes('.'))]
-    // Keep room for the scene and artwork on a cold connection. A click can fetch its cue immediately.
-    async function worker() {
-      while (ids.length && !signal.aborted) await load(ids.shift(), 'low').ready
+    const pack = window.DecompressionStream && document.getElementById('finder-sounds')
+    async function warm() {
+      if (pack) {
+        try {
+          await readSoundPack(pack, signal, load)
+          return
+        } catch (error) {
+          if (signal.aborted) return
+          console.warn('Scene sound pack, using individual files:', error)
+        }
+      }
+      const ids = [...sceneSoundIds]
+      async function worker() {
+        while (ids.length && !signal.aborted) await load(ids.shift(), 'low').ready
+      }
+      for (let i = 0; i < concurrency; i++) worker()
     }
-    for (let i = 0; i < 4; i++) worker()
+    // Give the scene the full connection. Use the remaining shader/intro time for audio.
+    function onProgress(event) {
+      if (!event.detail.done) return
+      window.removeEventListener('finder:progress', onProgress)
+      warm()
+    }
+    if (!pack || window.__finderProgress?.done) warm()
+    else window.addEventListener('finder:progress', onProgress, { signal })
   }
 
   function stop(id) {
