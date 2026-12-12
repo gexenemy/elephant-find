@@ -281,15 +281,17 @@ html, body { overflow: hidden; }
   font: 700 calc(var(--hw) * .054)/1 Cambria, "Times New Roman", serif; }
 .hud-line > span { display: inline-block; padding: .12em .04em; translate: 0 var(--hud-dy, -.03em);
   background: linear-gradient(180deg, #ffeaa2 0%, #ffc94f 48%, #e08b22 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 .05em 0 rgba(70,25,4,.9)) drop-shadow(0 0 .2em rgba(255,170,60,.4)); }
+  /* Paint the glow with the text so scaling the first score needs no filter pass. */
+  text-shadow: 0 0 .38em rgba(255,170,60,.35); }
 .hud-num { letter-spacing: -.01em; }
 .hud-num.pop { animation: hud-num-pop .7s cubic-bezier(.2,.9,.25,1.4); }
 @keyframes hud-num-pop { 0% { scale: 1.6; } 100% { scale: 1; } }
 .hud.hud-plaque.bump { animation: plaque-bump .9s cubic-bezier(.2,.8,.2,1); }
+/* Fixed blur radii keep the counter glow from stalling the train as it fades. */
 @keyframes plaque-bump {
-  0% { transform: scale(1); filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 14px rgba(255,205,100,0)) drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
   18% { transform: scale(1.08); filter: drop-shadow(0 0 14px rgba(255,205,100,.95)) drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
-  100% { transform: scale(1); filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); } }
+}
 .reward-again { top: calc(clamp(210px, 23vw, 340px) * .229 + 14px); }
 
 /* ---------- bottom drawer «Найденные слоны» (foundPanel.jsx) ---------- */
@@ -318,12 +320,19 @@ html, body { overflow: hidden; }
 @keyframes fslot-burst { 0% { opacity: 0; transform: scale(.4); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5); } }
 
 /* ---------- elephant cards: reveal after a find, viewer, twinkling stars (cards.jsx) ---------- */
-.card-reveal, .card-viewer { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; overflow: hidden;
+.card-reveal, .card-preview, .card-viewer { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; overflow: hidden; }
+/* Fade the backdrop separately. Changing blur radius while the card flies stalls the first flight. */
+.card-reveal:not(.fly), .card-reveal.fly::after, .card-preview, .card-viewer {
   background: radial-gradient(ellipse at 50% 50%, rgba(40,20,4,.35), rgba(2,4,10,.7) 75%);
-  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: card-dim .5s ease both; }
-.card-reveal.fly { animation: card-undim .9s ease .35s both; }
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.card-reveal:not(.fly), .card-preview, .card-viewer { animation: card-dim .5s ease both; }
+.card-reveal.fly::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  animation: card-undim .9s ease .35s both; }
 @keyframes card-dim { from { opacity: 0; } to { opacity: 1; } }
-@keyframes card-undim { to { background: transparent; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
+@keyframes card-undim { from { opacity: 1; } to { opacity: 0; } }
+/* Below one alpha step, but eligible for painting. */
+.card-warmup { position: fixed; inset: 0; z-index: 39; pointer-events: none; opacity: .003; }
+.card-warmup .card-wrap { transform: rotateY(12deg); }
 .card-viewer { cursor: zoom-out; }
 /* 25.11: a card opened from the drawer: the drawer stays up (FoundPanel pinned, drawn above the dimmed backdrop) and the
    card sits in the space above it, so other cards can be picked right away */
@@ -369,7 +378,7 @@ html, body { overflow: hidden; }
   background: repeating-conic-gradient(from 0deg, rgba(255,215,120,.16) 0 6deg, transparent 6deg 18deg);
   -webkit-mask: radial-gradient(circle, #000 0 8%, transparent 42%); mask: radial-gradient(circle, #000 0 8%, transparent 42%);
   animation: card-rays-in 1.2s ease .5s both, card-rays-spin 24s linear infinite; }
-.card-reveal::before { content: ''; position: absolute; left: 50%; top: 50%; width: 80vmin; height: 80vmin; margin: -40vmin 0 0 -40vmin; border-radius: 50%;
+.card-reveal::before, .card-preview::before { content: ''; position: absolute; left: 50%; top: 50%; width: 80vmin; height: 80vmin; margin: -40vmin 0 0 -40vmin; border-radius: 50%;
   background: radial-gradient(circle, rgba(255,214,120,.55), rgba(255,180,60,.15) 45%, transparent 70%); animation: card-rays-in 1s ease .6s both; pointer-events: none; }
 .card-reveal.fly .card-rays, .card-reveal.fly::before { animation: card-fade-out .4s ease both; }
 @keyframes card-rays-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }

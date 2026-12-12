@@ -85,6 +85,35 @@ export function setupFoundGlow(scene, camera, gl) {
   quad.raycast = () => {}
   scene.add(quad)
 
+  // The scene warm-up uses the original materials. The mask needs separate programs for
+  // the linear render target, including the train's morphs and the teddy's moving cloak.
+  const compileMask = async () => {
+    const probes = new THREE.Group()
+    const rigid = new Set()
+    scene.traverse((o) => {
+      if (!o.isMesh || o === quad) return
+      const m = Array.isArray(o.material) ? o.material[0] : o.material
+      const mask = black(m?.side ?? THREE.FrontSide)
+      if (!o.isSkinnedMesh && !o.morphTargetInfluences) {
+        if (rigid.has(mask)) return
+        rigid.add(mask)
+      }
+      const Mesh = o.isSkinnedMesh ? THREE.SkinnedMesh : THREE.Mesh
+      probes.add(new Mesh(o.geometry, mask))
+    })
+    const target = gl.getRenderTarget()
+    const shadows = gl.shadowMap.enabled
+    try {
+      gl.shadowMap.enabled = false
+      gl.setRenderTarget(rt)
+      // Three queues the programs synchronously. Restore the renderer before waiting for the GPU.
+      return gl.compileAsync(probes, camera, scene)
+    } finally {
+      gl.setRenderTarget(target)
+      gl.shadowMap.enabled = shadows
+    }
+  }
+
   const effects = []
   const box = new THREE.Box3()
   const v = new THREE.Vector3()
@@ -221,7 +250,10 @@ export function setupFoundGlow(scene, camera, gl) {
     camera.updateWorldMatrix(true, false)
     prepareRegions(w, h, latest)
     if (!quad.visible) return
+    drawMask(root, owner, w, h)
+  }
 
+  const drawMask = (root, owner, w, h) => {
     // mask pass: swap materials, hide what must not block, draw, put everything back
     const saved = []
     const blockers = []
@@ -229,7 +261,7 @@ export function setupFoundGlow(scene, camera, gl) {
       if (o === quad) { saved.push([o, 'visible', true]); return }
       if (o.isPoints || o.isSprite || o.isLine) { saved.push([o, 'visible', true]); return }
       if (!o.isMesh) return
-      const e = owner.get(o)
+      const e = owner?.get(o)
       const mat = o.material
       const m0 = Array.isArray(mat) ? mat[0] : mat
       if (e) { saved.push([o, 'material', mat]); o.material = whiteFor(e, m0?.side ?? THREE.FrontSide); return }
@@ -253,6 +285,13 @@ export function setupFoundGlow(scene, camera, gl) {
       root.background = null
       gl.shadowMap.enabled = false
       gl.setClearColor(0x000000, 0)
+      // Even compiled programs query attributes and uniforms on their first draw.
+      // Initialise them once in the 4x4 target before the first find, without starting an effect.
+      if (!owner) {
+        gl.setRenderTarget(rt)
+        gl.render(root, camera)
+        return
+      }
       for (const r of regions) {
         // Clear a second border: the outermost composite pixels can sample past the current quad into last frame's mask.
         const x = Math.max(0, r.min.x - PAD), y = Math.max(0, r.min.y - PAD)
@@ -297,7 +336,7 @@ export function setupFoundGlow(scene, camera, gl) {
     }
   }
 
-  const item = { start, update, screenBox, effects, quad, rt }
+  const item = { start, update, screenBox, compileMask, warmMask: () => drawMask(scene), effects, quad, rt }
   Object.defineProperty(scene.userData, '__foundGlowItem', { value: item, enumerable: false, configurable: true })
   window.__foundGlow = item
   return item

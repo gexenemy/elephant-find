@@ -21,7 +21,7 @@ import BookcaseSurprises from './BookcaseSurprises.jsx'
 import FoundPanel from './foundPanel.jsx'
 import './fontTest.js' // test: one font for all live text (?font=off = original fonts, Shift+F = next)
 import { showFoundStitch } from './mittenCursor.js'
-import { CARDS, CardReveal, CardViewer } from './cards.jsx'
+import { CARDS, CardEffectsWarmup, CardReveal, CardViewer } from './cards.jsx'
 import { createCardMusic } from './cardMusic.js'
 
 const MUSIC_TRACKS = [
@@ -303,6 +303,7 @@ export default function App() {
           </div>
         )}
       </div>
+      {ready && !found.length && <CardEffectsWarmup />}
       {ready && <FoundPanel found={found} total={total} last={lastFound} onOpenCard={setViewCard} pinned={!!viewCard} />}
       {reveal && (
         <CardReveal key={reveal.id} id={reveal.id} at={reveal.at} onShow={playCardReveal}

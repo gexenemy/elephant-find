@@ -198,12 +198,14 @@ export default function FinderScene({ onFound, onReady, onPaintedPress, frame })
       report(i)
       if (i < list.length) { setTimeout(step, 0); return }
       const done = () => { if (!cancelled) { report(n); setWarm(true) } }
-      if (gl.compileAsync) gl.compileAsync(gltf.scene, camera).then(done, done)
-      else done()
+      if (!gl.compileAsync) { done(); return }
+      Promise.all([gl.compileAsync(gltf.scene, camera), outlines.compileMask()])
+        .then(() => { if (!cancelled) outlines.warmMask() })
+        .then(done, (error) => { console.warn('Scene warm-up failed', error); done() })
     }
     setTimeout(step, 0)
     return () => { cancelled = true }
-  }, [gltf, gl, camera])
+  }, [gltf, gl, camera, outlines])
 
   useEffect(() => {
     if (!warm) return

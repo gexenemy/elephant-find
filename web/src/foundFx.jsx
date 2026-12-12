@@ -62,13 +62,24 @@ const FoundFx = forwardRef(function FoundFx(_, ref) {
     const resize = () => { c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr) }
     resize()
     window.addEventListener('resize', resize)
-    // a soft round speck of golden light
+    // Reuse a small sprite per colour. Rasterising many new gradients on the first find
+    // can stall the compositor for several frames, even while the 3D scene is ready.
+    const sprites = new Map()
     const speck = (x, y, r, a, col) => {
       if (a <= 0.003) return
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2)
-      g.addColorStop(0, col); g.addColorStop(0.3, col); g.addColorStop(1, 'rgba(255,190,80,0)')
-      ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = g
-      ctx.fillRect(x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4)
+      let sprite = sprites.get(col)
+      if (!sprite) {
+        sprite = document.createElement('canvas')
+        sprite.width = sprite.height = 48
+        const paint = sprite.getContext('2d')
+        const g = paint.createRadialGradient(24, 24, 0, 24, 24, 24)
+        g.addColorStop(0, col); g.addColorStop(0.3, col); g.addColorStop(1, 'rgba(255,190,80,0)')
+        paint.fillStyle = g
+        paint.fillRect(0, 0, 48, 48)
+        sprites.set(col, sprite)
+      }
+      ctx.globalAlpha = Math.min(1, a)
+      ctx.drawImage(sprite, x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4)
     }
     let last = 0
     let raf = null

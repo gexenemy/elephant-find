@@ -206,15 +206,53 @@ export function Twinkles({ list }) {
   )
 }
 
-function CardFaces({ card, src, imageRef, faceRef }) {
+function CardFaces({ card, src, imageRef, faceRef, showBack = false }) {
   return (
-    <div className="cardx" ref={faceRef}>
+    <div className={showBack ? 'cardx show-back' : 'cardx'} ref={faceRef}>
       <div className="cardx-front">
         <img ref={imageRef} src={src} alt={card.title} draggable={false} />
         <Twinkles list={card.twinkles} />
         <div className="cardx-gleam" />
       </div>
       <div className="cardx-back"><img src="ui/intro_icon.webp" alt="" draggable={false} /></div>
+    </div>
+  )
+}
+
+// Prime the CSS effects after the room's shaders are ready. During compilation the
+// browser can skip entire frames and miss one face. Reuse the intro icon for both faces.
+const warmupCard = { title: '', twinkles: [tw('star', 260, 350, 42), tw('flake', 680, 910, 42)] }
+
+export function CardEffectsWarmup() {
+  const [side, setSide] = useState(null)
+  useEffect(() => {
+    // Let the first room frame through, then paint each side for several frames.
+    // The rays start after 500 ms. Nothing here gates the start button.
+    let frame, start
+    const paint = (now) => {
+      start ??= now
+      const elapsed = now - start
+      if (elapsed < 80) setSide(null)
+      else if (elapsed < 290) setSide('front')
+      else if (elapsed < 520) setSide('back')
+      else if (elapsed < 820) setSide('front')
+      else { setSide(null); return }
+      frame = requestAnimationFrame(paint)
+    }
+    frame = requestAnimationFrame(paint)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  if (!side) return null
+  return (
+    <div className="card-warmup" aria-hidden="true" inert>
+      <div className="card-preview">
+        <div className="card-rays" />
+        <div className="card-stage">
+          <div className="card-wrap">
+            <CardFaces card={warmupCard} src="ui/intro_icon.webp" showBack={side === 'back'} />
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
