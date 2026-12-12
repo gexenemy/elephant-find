@@ -155,7 +155,9 @@ export default function Intro({ ready, onStart }) {
           </div>
         </div>
         <div className="intro-start-slot">
-          {done && <button className="intro-start" onClick={start}>Начать</button>}
+          <button className={done ? 'intro-start' : 'intro-start-prep'} disabled={!done} inert={!done} onClick={start}>
+            Начать
+          </button>
         </div>
         <div className="intro-divider"><i /><img src="ui/intro_icon.webp" alt="" draggable={false} /><i /></div>
         <div className="intro-tip" key={tip}>

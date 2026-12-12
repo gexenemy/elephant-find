@@ -208,6 +208,7 @@ export function setupFoundGlow(scene, camera, gl) {
     quad.instanceMatrix.needsUpdate = true
   }
 
+  let primeOutline = true
   const update = (dt) => {
     time += dt
     for (let i = effects.length - 1; i >= 0; i--) {
@@ -219,7 +220,10 @@ export function setupFoundGlow(scene, camera, gl) {
         effects.splice(i, 1)
       }
     }
-    quad.visible = effects.length > 0
+    // Let Three initialise the outline program's uniforms on the first scene render.
+    // The initial instance count is zero, so this draws no pixels and starts no effect.
+    quad.visible = primeOutline || effects.length > 0
+    primeOutline = false
     if (!effects.length) return
     let root = scene
     while (root.parent) root = root.parent

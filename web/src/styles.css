@@ -246,11 +246,14 @@ html, body { overflow: hidden; }
 @keyframes intro-flash { 0% { opacity: .85; } 100% { opacity: 0; } }
 .intro.done .puff { animation-duration: .9s; }
 .intro-start-slot { height: calc(var(--bw) * .085); margin: 1.2vh 0 .6vh; display: grid; place-items: center; }
-.intro-start { font: 700 calc(var(--bw) * .038)/1 Georgia, 'Times New Roman', serif; letter-spacing: .04em; color: #3a1505;
+/* Rasterize the rounded border and shadows once during loading. The disabled
+   button is below one alpha step and starts its animation only when ready. */
+.intro-start-prep { opacity: .003; pointer-events: none; }
+.intro-start, .intro-start-prep { font: 700 calc(var(--bw) * .038)/1 Georgia, 'Times New Roman', serif; letter-spacing: .04em; color: #3a1505;
   padding: calc(var(--bw) * .016) calc(var(--bw) * .07); border-radius: 999px; cursor: pointer; border: 2px solid #ffe7a6;
   background: linear-gradient(180deg, #fff1b8 0%, #ffd062 40%, #e39a2c 100%); position: relative; overflow: hidden;
-  box-shadow: 0 0 0 3px rgba(120,45,10,.85), 0 .8vh 2.4vh rgba(0,0,0,.5), 0 0 3vh rgba(255,190,80,.55);
-  animation: intro-btn-in .7s cubic-bezier(.2,.9,.25,1.4) both, intro-btn-pulse 2.2s ease-in-out .8s infinite; }
+  box-shadow: 0 0 0 3px rgba(120,45,10,.85), 0 .8vh 2.4vh rgba(0,0,0,.5), 0 0 3vh rgba(255,190,80,.55); }
+.intro-start { animation: intro-btn-in .7s cubic-bezier(.2,.9,.25,1.4) both, intro-btn-pulse 2.2s ease-in-out .8s infinite; }
 .intro-start::after { content: ''; position: absolute; inset: -40% -20%; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%);
   transform: translateX(-100%); animation: intro-btn-shine 3s ease-in-out .9s infinite; }
 /* Brighten the button directly to avoid a new filtered layer at the first hover. */
@@ -341,6 +344,8 @@ html, body { overflow: hidden; }
 /* Below one alpha step, but eligible for painting. */
 .card-warmup { position: fixed; inset: 0; z-index: 39; pointer-events: none; opacity: .003; }
 .card-warmup .card-wrap { transform: rotateY(12deg); }
+/* The warmup lasts only a few frames. Start past the normal reveal delay. */
+.card-warmup .card-rays, .card-warmup .card-preview::before { animation-delay: -.9s, 0s; }
 .card-viewer { cursor: zoom-out; }
 /* 25.11: a card opened from the drawer: the drawer stays up (FoundPanel pinned, drawn above the dimmed backdrop) and the
    card sits in the space above it, so other cards can be picked right away */
@@ -418,7 +423,7 @@ html, body { overflow: hidden; }
 
 /* ---------- font test (fontTest.js): one test font for every live text ---------- */
 .font-test :is(.hud-num, .hud-label, .fpanel-title, .found-caption b, .found-caption span, .reward-title, .reward-actions button, .reward-again,
-  .intro-status, .intro-start, .intro-tip b, .intro-tip span, .card-caption b, .card-caption span, .loading) {
+  .intro-status, .intro-start, .intro-start-prep, .intro-tip b, .intro-tip span, .card-caption b, .card-caption span, .loading) {
   font-family: var(--test-font), Georgia, 'Times New Roman', serif !important; font-style: normal !important; }
 .font-test .hud-line { font-size: calc(var(--hw) * .054 * var(--test-scale, 1)); --hud-dy: var(--test-hud-dy, 0em); }
 .font-test .fpanel-title { font-size: calc(var(--fpw) * .03 * var(--test-title-scale, 1)); }

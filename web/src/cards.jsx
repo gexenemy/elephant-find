@@ -219,32 +219,30 @@ function CardFaces({ card, src, imageRef, faceRef, showBack = false }) {
   )
 }
 
-// Prime the CSS effects after the room's shaders are ready. During compilation the
-// browser can skip entire frames and miss one face. Reuse the intro icon for both faces.
+// Prime the card during loading, before the Start button animates. Reuse the intro icon.
 const warmupCard = { title: '', twinkles: [tw('star', 260, 350, 42), tw('flake', 680, 910, 42)] }
 
 export function CardEffectsWarmup() {
-  const [side, setSide] = useState(null)
+  const [side, setSide] = useState('front')
   useEffect(() => {
-    // Let the first room frame through, then paint each side for several frames.
-    // The rays start after 500 ms. Nothing here gates the start button.
-    let frame, start
-    const paint = (now) => {
-      start ??= now
-      const elapsed = now - start
-      if (elapsed < 80) setSide(null)
-      else if (elapsed < 290) setSide('front')
-      else if (elapsed < 520) setSide('back')
-      else if (elapsed < 820) setSide('front')
-      else { setSide(null); return }
-      frame = requestAnimationFrame(paint)
+    if (!side) return
+    // Count frames after each face mounts. Shader compilation can consume a whole
+    // wall-clock interval, skipping the back if we use a timer here.
+    let frame, remaining = 4
+    const paint = () => {
+      if (--remaining) frame = requestAnimationFrame(paint)
+      else setSide(side === 'front' ? 'back' : null)
     }
     frame = requestAnimationFrame(paint)
     return () => cancelAnimationFrame(frame)
-  }, [])
+  }, [side])
   if (!side) return null
   return (
     <div className="card-warmup" aria-hidden="true" inert>
+      {/* Rasterize the scaled gradient text during loading. Start past the transparent first keyframe. */}
+      <div className="found-caption" style={{ left: '50%', top: '50%', animationDelay: '-.4s' }}>
+        <b>Слон найден!</b><span>1 из 12</span>
+      </div>
       <div className="card-preview">
         <div className="card-rays" />
         <div className="card-stage">

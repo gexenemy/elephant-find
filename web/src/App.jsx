@@ -312,7 +312,7 @@ export default function App() {
           </div>
         )}
       </div>
-      {ready && !found.length && <CardEffectsWarmup />}
+      {!found.length && <CardEffectsWarmup />}
       {ready && <FoundPanel found={found} total={total} last={lastFound} onOpenCard={setViewCard} pinned={!!viewCard} />}
       {reveal && (
         <CardReveal key={reveal.id} id={reveal.id} at={reveal.at} onShow={playCardReveal}
