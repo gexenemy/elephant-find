@@ -37,13 +37,14 @@ function setup() {
   el.style.width = `${BOX_W}px`
   el.style.height = `${BOX_H}px`
   el.style.setProperty('--mc-pivot', `${HOT_X}px ${HOT_Y}px`)
-  // Use the same embroidery under the hearth reflection and the short click highlight.
-  const knit = `
-    <img class="mc-f mc-mitten" src="ui/cursor/cursor_mitten_1.webp" alt="" draggable="false">
-    <img class="mc-f mc-found-stitch" src="ui/cursor/cursor_elephant_stitch.webp" alt="" draggable="false">`
+  // Only the fabric casts the shadow. The animated embroidery stays outside its filter.
+  const fabric = '<img class="mc-f mc-mitten" src="ui/cursor/cursor_mitten_1.webp" alt="" draggable="false">'
+  const stitch = '<img class="mc-f mc-found-stitch" src="ui/cursor/cursor_elephant_stitch.webp" alt="" draggable="false">'
+  const knit = fabric + stitch
   el.innerHTML = `
     <span class="mc-pose" aria-hidden="true">
-      ${knit}
+      <span class="mc-f mc-base">${fabric}</span>
+      ${stitch}
       <span class="mc-heat"><span class="mc-f mc-copper">${knit}</span></span>
       <span class="mc-f mc-thread">${knit}</span>
     </span>`

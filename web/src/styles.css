@@ -259,8 +259,11 @@ html, body { overflow: hidden; }
   background: linear-gradient(180deg, #fff1b8 0%, #ffd062 40%, #e39a2c 100%); position: relative; overflow: hidden;
   box-shadow: 0 0 0 3px rgba(120,45,10,.85), 0 .8vh 2.4vh rgba(0,0,0,.5), 0 0 3vh rgba(255,190,80,.55); }
 .intro-start { animation: intro-btn-in .7s cubic-bezier(.2,.9,.25,1.4) both, intro-btn-pulse 2.2s ease-in-out .8s infinite; }
-.intro-start::after { content: ''; position: absolute; inset: -40% -20%; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%);
-  transform: translateX(-100%); animation: intro-btn-shine 3s ease-in-out .9s infinite; }
+/* Keep the moving layer's edges outside the rounded clip throughout the sweep.
+   At four button widths, 35% preserves the original 1.4-width gradient and travel. */
+.intro-start::after { content: ''; position: absolute; inset: -40% -150%;
+  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%) center / 35% 100% no-repeat;
+  transform: translateX(-35%); animation: intro-btn-shine 3s ease-in-out .9s infinite; }
 /* Brighten the button directly to avoid a new filtered layer at the first hover. */
 .intro-start:hover { color: #3f1705; border-color: #fff9b3;
   background: linear-gradient(180deg, #ffffc7 0%, #ffe16a 40%, #f5a630 100%); }
@@ -268,7 +271,7 @@ html, body { overflow: hidden; }
 @keyframes intro-btn-in { from { opacity: 0; transform: scale(.4) translateY(20%); } to { opacity: 1; transform: none; } }
 @keyframes intro-btn-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(120,45,10,.85), 0 .8vh 2.4vh rgba(0,0,0,.5), 0 0 2vh rgba(255,190,80,.45); }
   50% { box-shadow: 0 0 0 3px rgba(120,45,10,.85), 0 .8vh 2.4vh rgba(0,0,0,.5), 0 0 4.5vh rgba(255,200,90,.85); } }
-@keyframes intro-btn-shine { 0% { transform: translateX(-100%); } 35%, 100% { transform: translateX(100%); } }
+@keyframes intro-btn-shine { 0% { transform: translateX(-35%); } 35%, 100% { transform: translateX(35%); } }
 .intro-divider { display: flex; align-items: center; gap: 1.2vw; width: calc(var(--bw) * .62); animation: intro-fade .8s ease .7s both; }
 .intro-divider i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #d9a64a 40%, #f3cf7a); }
 .intro-divider i:last-child { background: linear-gradient(90deg, #f3cf7a, #d9a64a 60%, transparent); }
@@ -435,8 +438,8 @@ html, body { overflow: hidden; }
 
 /* ---------- custom cursor: knitted mitten (mittenCursor.js; ?cursor=0 = the ordinary cursor) ---------- */
 html.mc-on, html.mc-on * { cursor: none !important; }
-.mc { position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; will-change: transform; transition: opacity .15s;
-  filter: drop-shadow(0 2px 3px rgba(20,6,0,.45)); }
+.mc { position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; will-change: transform; transition: opacity .15s; }
+.mc-base { filter: drop-shadow(0 2px 3px rgba(20,6,0,.45)); }
 .mc.mc-hidden { opacity: 0; }
 .mc-pose, .mc-heat { position: absolute; inset: 0; pointer-events: none; }
 .mc-pose {
@@ -483,7 +486,9 @@ html.mc-on, html.mc-on * { cursor: none !important; }
 /* Follow the fabric at the tip to crop the glow painted into the original sprite. */
 .mc-mitten { clip-path: polygon(0 29%, 15.4% 29%, 14.4% 23%, 14% 19%, 14% 16.3%, 14.8% 14.5%,
   16.4% 13.9%, 18.7% 14.2%, 21% 15%, 46.8% 27%, 52% 29%, 100% 29%, 100% 100%, 0 100%); }
-.mc-thread { opacity: 0; filter: brightness(1.95) saturate(.78);
+.mc-thread { opacity: 0;
   mask-image: radial-gradient(ellipse 20% 20% at 48% 48%, #000 32%, transparent 98%); }
+/* Keep the brightness filter off the animated group when the mitten crosses the viewport edge. */
+.mc-thread > .mc-f { filter: brightness(1.95) saturate(.78); }
 .mc-fx { position: fixed; top: 0; left: 0; z-index: 9999; pointer-events: none; }
 .intro-webtech { position: absolute; z-index: 1; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: clamp(88px, 13vw, 170px); height: auto; pointer-events: none; }
