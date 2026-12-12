@@ -276,10 +276,8 @@ export default function App() {
             </EffectComposer>
           )}
         </Canvas>
-        {ready && started && <>
-          <BullfinchPicture sceneSounds={sceneSounds} frame={frame} background={background} />
-          <CottagePicture sceneSounds={sceneSounds} frame={frame} />
-        </>}
+        <BullfinchPicture sceneSounds={sceneSounds} frame={frame} background={background} active={!!ready && started} />
+        {ready && started && <CottagePicture sceneSounds={sceneSounds} frame={frame} />}
         {!ready && <div className="loading">Загрузка сцены…</div>}
         {ready && (
           <div className="hud hud-plaque" title={`Найдено слонов: ${found.length} из ${total}`}>

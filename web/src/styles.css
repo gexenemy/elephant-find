@@ -170,8 +170,9 @@ html, body { overflow: hidden; }
 .intro { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow: hidden; color: #fff3da;
   background: radial-gradient(ellipse at 50% 45%, rgba(20,10,4,.25), rgba(2,4,10,.72) 75%);
   backdrop-filter: blur(9px) brightness(.62) saturate(1.1); -webkit-backdrop-filter: blur(9px) brightness(.62) saturate(1.1);
-  transition: backdrop-filter .9s ease, background .9s ease, opacity .9s ease; }
-.intro.leaving { backdrop-filter: blur(0) brightness(1); -webkit-backdrop-filter: blur(0) brightness(1); background: transparent; opacity: 0; }
+  /* Varying the blur radius can keep the GPU busy into the first interactive frame. */
+  transition: opacity .9s ease; }
+.intro.leaving { opacity: 0; }
 /* snow: plain DOM flakes, each with its own fall (transform) */
 .intro-snow { position: absolute; inset: 0; pointer-events: none; }
 .intro-snow i { position: absolute; top: 0; border-radius: 50%; background: #f2f6ff; will-change: transform;
@@ -179,9 +180,14 @@ html, body { overflow: hidden; }
 @keyframes intro-fall { from { transform: translate3d(0, -4vh, 0); } 50% { transform: translate3d(var(--sx), 50vh, 0); }
   to { transform: translate3d(0, 104vh, 0); } }
 .intro-col { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%;
-  --bw: min(62vw, 1000px, 112vh); transition: transform .9s cubic-bezier(.5,0,.75,0), opacity .7s; }
-.intro.leaving .intro-col { transform: scale(1.06); opacity: 0; }
+  --bw: min(62vw, 1000px, 112vh); transition: opacity .7s; }
+.intro.leaving .intro-col { opacity: 0; }
 .intro-logo-wrap { position: relative; margin-bottom: 1vh; animation: intro-logo-in 1.1s cubic-bezier(.2,.9,.25,1.15) both; }
+/* Zoom only the artwork so the button, text and progress bar keep their raster size. */
+@media (prefers-reduced-motion: no-preference) {
+  .intro-logo-wrap { transition: scale .9s cubic-bezier(.5,0,.75,0); }
+  .intro.leaving .intro-logo-wrap { transform-origin: 50% 90%; scale: 1.06; }
+}
 .intro-logo-wrap::before { content: ''; position: absolute; inset: 6% 4% 10%; border-radius: 50%; pointer-events: none;
   background: radial-gradient(ellipse, rgba(255,190,80,.55), rgba(255,170,60,0) 68%); filter: blur(10px);
   animation: intro-glow 3.4s ease-in-out infinite; will-change: opacity; }

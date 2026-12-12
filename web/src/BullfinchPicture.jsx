@@ -22,7 +22,8 @@ function cutout(source, path) {
 
 function prepareBird(image) {
   const base = canvas()
-  const ctx = base.getContext('2d')
+  // Only the small working canvas needs CPU pixels. Avoid waiting for the GPU to read them back.
+  const ctx = base.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(image, 886, 174, width, height, 0, 0, width, height)
   const face = cutout(base, head)
   const feathers = cutout(base, wing)
@@ -74,11 +75,12 @@ function drawBird(ctx, parts, turn, flap) {
   drawPart(ctx, parts.face, 46, 20, -0.24 * turn, 1 - 0.15 * turn)
 }
 
-export default function BullfinchPicture({ sceneSounds, frame, background }) {
+export default function BullfinchPicture({ sceneSounds, frame, background, active }) {
   useEffect(() => () => sceneSounds.stop('bullfinch.wav'), [sceneSounds])
   const output = useRef(null)
   const parts = useRef(null)
   const raf = useRef(0)
+  // Prepare the crop when the painting loads, before the intro gives control to the player.
   // Use the same canvas and composite for the resting pose and every moving frame.
   // Switching between the scaled room image and a scaled crop changes pixel sampling.
   useLayoutEffect(() => {
@@ -116,7 +118,7 @@ export default function BullfinchPicture({ sceneSounds, frame, background }) {
     }
     raf.current = requestAnimationFrame(tick)
   }
-  return <button aria-label="Оживить снегиря" onClick={play} style={{
+  return <button hidden={!active} disabled={!active} aria-label="Оживить снегиря" onClick={play} style={{
     position: 'absolute', background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
     left: (frame.fw - 1917 * scale) / 2 + 876 * scale - frame.ox,
     top: (frame.fh - 1080 * scale) / 2 + 164 * scale - frame.oy,
