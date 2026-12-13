@@ -124,7 +124,7 @@ function RewardEffects({ returning }) {
   return <canvas ref={ref} className="reward-fx" />
 }
 
-export default function RewardCard({ open, allFound, total, onClose, sceneSounds, entry, onEntryChange }) {
+export default function RewardCard({ open, allFound, total, onClose, sceneSounds, entry, onPairs, onExitPairs }) {
   // Keep the room paused across transitions, with only one dialog mounted.
   const [saved, setSaved] = useState(null)
   const [unlocked, setUnlocked] = useState(false)
@@ -132,9 +132,8 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
     const won = round.matched.length === total
     if (won) setUnlocked(true)
     setSaved(won ? null : round)
-    onEntryChange(null)
-    if (destination === 'room') onClose()
-  }, [onClose, onEntryChange, total])
+    onExitPairs(destination)
+  }, [onExitPairs, total])
 
   // Download each illustration during the preceding activity, never at startup.
   if (allFound) preload(elephantsCard, { as: 'image' })
@@ -147,9 +146,7 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
   for (const src of [hearth, back, cat, lights]) {
     preload(src, { as: 'image', fetchPriority: 'low' })
   }
-  return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={event => {
-    onEntryChange(event.detail === 0 ? 'keyboard' : 'pointer')
-  }} />
+  return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={onPairs} />
 }
 
 function Greeting({ total, onClose, saved, unlocked, onPairs }) {

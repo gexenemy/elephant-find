@@ -62,7 +62,7 @@
 /* Only the fixed outline is a target. Decorative SVG shapes never catch a stroke. */
 .nap-fur { pointer-events: fill; cursor: pointer; touch-action: none; }
 .pairs-cat:focus { outline: none; }
-.pairs-cat:focus-visible .nap-fur { stroke: #ffe294; stroke-dasharray: 4 7; stroke-width: 2; }
+#root[data-keyboard] .pairs-cat:focus-visible .nap-fur { stroke: #ffe294; stroke-dasharray: 4 7; stroke-width: 2; }
 .nap-face {
   transform-origin: 96px 138px; transform: rotate(-6deg);
   transition: transform .48s cubic-bezier(.25,.68,.26,1);

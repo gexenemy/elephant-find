@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="paper" x2=".28" y2="1">
+      <stop stop-color="#ffeb8a"/>
+      <stop offset="1" stop-color="#f49a02"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".18" y2="1">
+      <stop stop-color="#fff8b0"/>
+      <stop offset="1" stop-color="#ffc21c"/>
+    </linearGradient>
+    <radialGradient id="wax" cx=".35" cy=".24" r=".8">
+      <stop stop-color="#ff774c"/>
+      <stop offset=".48" stop-color="#d7220b"/>
+      <stop offset="1" stop-color="#970c03"/>
+    </radialGradient>
+  </defs>
+  <rect x="24" y="37" width="72" height="51" rx="8" fill="#240800" stroke="#320c01" stroke-width="4"/>
+  <rect x="24" y="33" width="72" height="51" rx="8" fill="url(#paper)" stroke="#ffcd4c" stroke-width="2"/>
+  <path d="M27 81L54 58Q60 54 66 58L93 81" fill="url(#paper)" stroke="#ac4601" stroke-width="4"/>
+  <path d="M25 38L54 62Q60 67 66 62L95 38Q94 33 88 33H32Q26 33 25 38Z" fill="url(#fold)"/>
+  <path d="M24 39L54 63Q60 68 66 63L96 39" fill="none" stroke="#903800" stroke-width="5"/>
+  <circle cx="60" cy="63" r="13" fill="#6c1702"/>
+  <circle cx="60" cy="61" r="12" fill="url(#wax)" stroke="#fa5621" stroke-width="2"/>
+  <path d="M60 52Q61 60 68 61Q61 62 60 70Q59 62 52 61Q59 60 60 52" fill="#fff49d"/>
+</svg>

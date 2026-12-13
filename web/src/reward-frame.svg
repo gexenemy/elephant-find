@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fffad5"/>
+      <stop offset=".07" stop-color="#ffb400"/>
+      <stop offset=".39" stop-color="#f58600"/>
+      <stop offset=".73" stop-color="#b33700"/>
+      <stop offset=".94" stop-color="#ffab03"/>
+      <stop offset="1" stop-color="#a42f00"/>
+    </linearGradient>
+    <radialGradient id="wood" cx=".46" cy=".39" r=".65">
+      <stop stop-color="#6e310d"/>
+      <stop offset=".65" stop-color="#441502"/>
+      <stop offset=".87" stop-color="#330d02"/>
+      <stop offset="1" stop-color="#863100"/>
+    </radialGradient>
+  </defs>
+  <rect x="1" y="1" width="118" height="118" rx="38" fill="#692000"/>
+  <rect x="2" y="2" width="116" height="114" rx="37" fill="url(#rim)"/>
+  <rect x="5" y="5" width="110" height="108" rx="34" fill="url(#wood)" stroke="#ffcd33" stroke-width="2"/>
+  <path d="M5 41Q5 5 41 5H77M40 113H78" fill="none" stroke="#fffacc" stroke-width="3" stroke-linecap="round"/>
+</svg>

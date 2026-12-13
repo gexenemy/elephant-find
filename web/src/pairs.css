@@ -28,7 +28,7 @@
 .pairs-moves { justify-self: end; }
 .pairs-won .pairs-heading h1 { grid-area: 1 / 2; font-size: 4.8cqw; }
 .pairs-won .pairs-moves { grid-area: 1 / 3; }
-.pairs button { font: inherit; color: inherit; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pairs button { font: inherit; color: inherit; border: 0; padding: 0; cursor: pointer; }
 .pairs .pairs-exit {
   position: absolute; top: 3dvh; left: 2vw;
   display: flex; justify-content: center; align-items: center; gap: .38em;
@@ -67,14 +67,9 @@
      Chromium without rebuilding a different rounded mask at each window size. */
   border-radius: 1px;
 }
-.pairs-front { transform: rotateY(180deg); transition: filter .24s; }
-/* Soften the two illustrations as the glint fades. */
-.pairs:not(.pairs-won) .is-matched .pairs-front {
-  filter: brightness(.78) saturate(.8); transition-delay: .78s;
-}
-.pairs-tile.is-open .pairs-flip {
-  box-shadow: 0 0 0 .29cqw #853a10, 0 0 0 .62cqw #fff6c6, 0 0 1.8cqw .3cqw #ffcb60db;
-}
+.pairs-front { transform: rotateY(180deg); }
+/* Distinguish the current turn without tinting the illustrations. */
+.pairs-tile.is-open { transform: scale(1.05); }
 .pairs-glint {
   position: absolute; inset: -1%; border-radius: inherit;
   box-shadow: 0 0 1.6cqw .4cqw #ffdf6e; animation: pairs-match .78s .18s both;
@@ -88,10 +83,9 @@
 .pairs-won .pairs-glint { animation: pairs-sparkle .8s calc(.32s + var(--i) * 42ms) both; }
 @keyframes pairs-sparkle { from { opacity: 0; } 25% { opacity: .8; } to { opacity: 0; scale: 1.12; } }
 .pairs-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#root .pairs button:focus-visible { outline: 3px solid #fff9ce; outline-offset: 3px; }
+#root[data-keyboard] .pairs button:focus-visible { outline: 3px solid #fff9ce; outline-offset: 3px; }
 @media (hover: hover) {
   .pairs-tile[aria-disabled=false]:hover { transform: translateY(-3px); }
-  .pairs-tile[aria-disabled=false]:hover .pairs-flip { box-shadow: 0 .55cqw 1cqw #220000, 0 0 .7cqw #ffcf74aa; }
   .pairs .pairs-exit:hover { filter: var(--exit-shadow) brightness(1.19); }
 }
 /* The inner pose already pivots at the tip. Leave pointer coordinates alone. */
@@ -128,5 +122,5 @@
 @media (prefers-reduced-motion: reduce) {
   .pairs *, .pairs *::after { animation: none !important; transition: none !important; }
   .pairs-glint { display: none; }
-  .pairs button:is(:hover,:active) { transform: none !important; }
+  .pairs button:is(:hover,:active,.is-open) { transform: none !important; }
 }

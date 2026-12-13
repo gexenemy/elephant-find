@@ -14,6 +14,8 @@ import WindowFrost from './WindowFrost.jsx'
 import TreeLights from './treeLights.jsx'
 import FireplaceFire, { fireEnabled } from './fireplaceFire.jsx'
 import RewardCard from './rewardCard.jsx'
+import postcardButton from './postcard-button.svg'
+import pairsButton from './pairs-button.svg'
 import FoundFx from './foundFx.jsx'
 import Intro, { introEnabled } from './intro.jsx'
 import BullfinchPicture from './BullfinchPicture.jsx'
@@ -251,11 +253,16 @@ export default function App() {
     else pressBooks(event)
   }
   const [rewardSeen, setRewardSeen] = useState(false)
-  const changePairs = useCallback(entry => {
-    setPairsEntry(entry)
+  function openPairs(event) {
+    setPairsEntry(event.detail === 0 ? 'keyboard' : 'pointer')
     setRewardSeen(true)
-  }, [])
+    setReward(true)
+  }
   const closeReward = useCallback(() => { setReward(false); setRewardSeen(true) }, [])
+  const closePairs = useCallback(destination => {
+    setPairsEntry(null)
+    if (destination === 'room') closeReward()
+  }, [closeReward])
 
   useEffect(() => {
     if (!ready || !params.debug) return
@@ -264,13 +271,24 @@ export default function App() {
   }, [ready])
 
   useEffect(() => {
+    // The postcards and the board can move focus after the initiating tap.
+    // Keep focus for navigation, but only draw a ring for keyboard input.
+    const root = document.getElementById('root')
+    const pointer = () => root.removeAttribute('data-keyboard')
     const key = (e) => {
+      if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === ' ') {
+        root.toggleAttribute('data-keyboard', true)
+      }
       const k = e.key.toLowerCase()
       if (k === 'f' || k === 'а') toggleFullscreen() // F (or the same key in the Russian layout)
       if (params.debug && (k === 'r' || k === 'к')) setShowRef((v) => !v)
     }
+    window.addEventListener('pointerdown', pointer, true)
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('pointerdown', pointer, true)
+      window.removeEventListener('keydown', key)
+    }
   }, [])
 
   const [isFull, setIsFull] = useState(!!document.fullscreenElement)
@@ -390,17 +408,26 @@ export default function App() {
             </div>
           </div>
         )}
-        {rewardSeen && !reward && (
-          <button className="reward-again" onClick={() => setReward(true)}>🎁 Открытка</button>
+        {rewardSeen && inRoom && (
+          <div className="reward-controls">
+            <button className="game-control pairs-shortcut" type="button" aria-label="Найди пару" title="Найди пару"
+              onClick={event => { playControlClick(); openPairs(event) }}>
+              <img src={pairsButton} alt="" draggable={false} />
+            </button>
+            <button className="game-control reward-again" type="button" aria-label="Открытка" title="Открытка"
+              onClick={() => { playControlClick(); setReward(true) }}>
+              <img src={postcardButton} alt="" draggable={false} />
+            </button>
+          </div>
         )}
         {compareClicks && started && !reveal && !viewCard && !reward &&
           <ClickComparison mode={mode} onSelect={setMode} />}
         <div className="game-controls">
-          <button onClick={toggleMusic} aria-label="Фоновая музыка"
+          <button className="game-control" onClick={toggleMusic} aria-label="Фоновая музыка"
             aria-pressed={!musicMuted} title={musicAction}>
             <img src={musicMuted ? 'ui/music-off.webp' : 'ui/music-on.webp'} alt="" draggable={false} />
           </button>
-          <button onClick={handleFullscreenClick} aria-label={fullscreenAction} title={`${fullscreenAction} (F)`}>
+          <button className="game-control" onClick={handleFullscreenClick} aria-label={fullscreenAction} title={`${fullscreenAction} (F)`}>
             <img src={isFull ? 'ui/fullscreen-exit.webp' : 'ui/fullscreen.webp'} alt="" draggable={false} />
           </button>
         </div>
@@ -430,7 +457,7 @@ export default function App() {
       {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
       {!playingPairs && <FoundFx ref={fx} sceneSounds={sceneSounds} />}
       <RewardCard open={reward} allFound={allFound} total={total} onClose={closeReward}
-        sceneSounds={sceneSounds} entry={pairsEntry} onEntryChange={changePairs} />
+        sceneSounds={sceneSounds} entry={pairsEntry} onPairs={openPairs} onExitPairs={closePairs} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>
   )

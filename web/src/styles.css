@@ -1,5 +1,6 @@
 html, body, #root { margin: 0; height: 100%; background: #05070d; color: #f3e9d8; font-family: system-ui, sans-serif; }
-#root :focus-visible { outline: none; }
+html { -webkit-tap-highlight-color: transparent; }
+#root :focus { outline: none; }
 .viewport { position: fixed; inset: 0; display: grid; place-items: center; }
 /* painting mode: only the bottom of the frame may be cut (frameLayout.js); a window taller than the frame centres it vertically */
 .viewport.top { place-items: start center; align-content: center; }
@@ -23,29 +24,37 @@ html, body { overflow: hidden; }
 /* Fills the rest of the window with a blurred, darkened copy of the painting instead of black bars */
 .backdrop { position: fixed; inset: -60px; background: center / cover no-repeat; filter: blur(30px) brightness(.45) saturate(1.1); }
 .game-controls { position: absolute; right: 12px; bottom: 12px; z-index: 35; display: flex; align-items: center; gap: 8px; }
-.game-controls button { position: relative; width: 38px; height: 38px; border: 0; padding: 0; border-radius: 8px; background: transparent; cursor: pointer; }
-.game-controls button img { display: block; width: 100%; height: 100%; pointer-events: none; }
-.game-controls button::after {
-  content: ''; position: absolute; inset: 1px; border-radius: 31%; pointer-events: none; opacity: 0;
-  box-shadow: inset 0 0 2px 1px rgba(255, 227, 155, .65), 0 0 5px 1px rgba(255, 185, 65, .42);
-}
-.game-controls button img, .game-controls button::after {
-  transition: transform 150ms cubic-bezier(.23, 1, .32, 1), opacity 150ms ease;
+.game-control { position: relative; width: 38px; height: 38px; border: 0; padding: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.game-control img {
+  display: block; width: 100%; height: 100%; pointer-events: none;
+  transition: transform 150ms cubic-bezier(.23, 1, .32, 1), filter 150ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .game-controls button:hover::after { opacity: 1; }
+  .game-control:hover img { filter: brightness(1.12); }
 }
-.game-controls button:active img, .game-controls button:active::after {
+#root[data-keyboard] .game-control:focus-visible { outline: 2px solid #ffe6a0; outline-offset: 2px; }
+.game-control:active img {
   transform: translateY(1px) scale(.96); transition-duration: 100ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  .game-controls button:active img, .game-controls button:active::after { transform: none; }
-  .game-controls button:active img { opacity: .84; }
+  .game-control:active img { transform: none; opacity: .84; }
+}
+/* Keep both controls in the clear space above the reindeer. */
+.reward-controls {
+  position: absolute; z-index: 35; right: clamp(4px, .5%, 12px); top: clamp(3px, .7%, 12px);
+  display: flex; justify-content: space-between; width: clamp(44px, 5.2%, 84px);
+}
+.reward-controls .game-control { width: 45%; height: auto; aspect-ratio: 1; }
+.reward-controls img { background: url('./reward-frame.svg?inline') center / contain no-repeat; }
+.reward-controls .game-control::before { content: ''; position: absolute; inset: -6px -2px -2px; }
+@media (max-width: 760px) and (max-aspect-ratio: 4/3) {
+  .reward-controls { position: fixed; top: 12px; right: 12px; width: 84px; }
 }
 .hud { position: absolute; top: 12px; left: 12px; padding: 6px 12px; border-radius: 8px; background: rgba(5,7,13,.6); font-size: 15px; pointer-events: none; }
 .ref { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; pointer-events: none; }
 .debug { position: absolute; right: 8px; top: 8px; max-height: calc(100% - 16px); overflow: auto; width: 360px; padding: 8px 10px;
   background: rgba(5,7,13,.85); font: 12px/1.45 ui-monospace, monospace; border-radius: 6px; white-space: pre-wrap; }
+.reward-controls ~ .debug { top: 56px; max-height: calc(100% - 80px); }
 .ok { color: #8fd18f } .bad { color: #ff8a80 }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; }
 .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; pointer-events: none; }
@@ -138,7 +147,7 @@ html, body { overflow: hidden; }
 .reward-actions button.primary:hover { filter: brightness(1.08); }
 .reward-actions .reward-pairs { display: flex; align-items: center; justify-content: center; gap: .45em; padding-block: 9px; }
 .reward-return, .reward-return :is(.reward-title,.reward-card,.reward-actions) { animation: none; }
-#root .reward-actions button:focus-visible { outline: 2px solid #fff3bd; outline-offset: 3px; }
+#root[data-keyboard] .reward-actions button:focus-visible { outline: 2px solid #fff3bd; outline-offset: 3px; }
 @media (max-width: 600px) {
   .reward-actions { gap: 9px; }
   .reward-actions button { padding: 9px 14px; font-size: 15px; }
@@ -150,9 +159,6 @@ html, body { overflow: hidden; }
   .reward-actions button { padding: 6px 10px; white-space: nowrap; font-size: 14px; }
   .reward-actions .reward-pairs { flex-basis: auto; }
 }
-/* after closing: a small button in the corner brings the card back */
-.reward-again { position: absolute; left: 12px; top: 48px; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(240,205,120,.6);
-  background: rgba(5,7,13,.65); color: #fbe7b8; font-size: 14px; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .reward-card { animation: reward-dim .6s ease-out both; }
   .reward-gleam { animation: none; display: none; }
@@ -328,7 +334,6 @@ html, body { overflow: hidden; }
   0%, 100% { transform: scale(1); filter: drop-shadow(0 0 14px rgba(255,205,100,0)) drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
   18% { transform: scale(1.08); filter: drop-shadow(0 0 14px rgba(255,205,100,.95)) drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
 }
-.reward-again { top: calc(clamp(210px, 23vw, 340px) * .229 + 14px); }
 
 /* ---------- bottom drawer «Найденные слоны» (foundPanel.jsx) ---------- */
 :root { --fpw: min(94vw, 1180px, 190vh); }
@@ -448,7 +453,7 @@ html, body { overflow: hidden; }
   filter: drop-shadow(0 .06em .05em rgba(30,10,0,.85)) drop-shadow(0 0 .25em rgba(255,170,60,.35)); }
 
 /* ---------- font test (fontTest.js): one test font for every live text ---------- */
-.font-test :is(.hud-num, .hud-label, .fpanel-title, .found-caption b, .found-caption span, .reward-title, .reward-actions button, .reward-again,
+.font-test :is(.hud-num, .hud-label, .fpanel-title, .found-caption b, .found-caption span, .reward-title, .reward-actions button,
   .intro-status, .intro-start, .intro-start-prep, .intro-tip b, .intro-tip span, .card-caption b, .card-caption span, .loading) {
   font-family: var(--test-font), Georgia, 'Times New Roman', serif !important; font-style: normal !important; }
 .font-test .hud-line { font-size: calc(var(--hw) * .054 * var(--test-scale, 1)); --hud-dy: var(--test-hud-dy, 0em); }
@@ -534,7 +539,7 @@ html.mc-on, html.mc-on * { cursor: none !important; }
 .click-comparison button:hover { background: #692f13; }
 .click-comparison button[aria-pressed=true] { background: linear-gradient(#ffe399, #eba34e); color: #481805; }
 .viewport:has(.fpanel.open) .click-comparison { visibility: hidden; }
-#root .click-comparison button:focus-visible { outline: 2px solid #fff9d8; }
+#root[data-keyboard] .click-comparison button:focus-visible { outline: 2px solid #fff9d8; }
 @media (max-width: 1340px) {
   .click-comparison button { padding: 6px; gap: 4px; font-size: 12px; }
 }
