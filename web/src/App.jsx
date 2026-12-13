@@ -280,7 +280,7 @@ export default function App() {
       <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
       {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
       <div className="backdrop" style={{ backgroundImage: `url(${BG})` }} />
-      <div className="stage" style={{ width: frame.vw, height: frame.vh }}
+      <div className="stage" inert={reward} style={{ width: frame.vw, height: frame.vh }}
         data-tactile={feedback ? '' : undefined} onPointerDown={feedback ? pressStage : undefined}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
           <img ref={background} className="bg" src={BG} alt="" draggable={false} />
@@ -365,7 +365,9 @@ export default function App() {
         )}
       </div>
       {!found.length && <CardEffectsWarmup />}
-      {ready && <FoundPanel found={found} total={total} last={lastFound} onOpenCard={setViewCard} pinned={!!viewCard} />}
+      {ready && <div inert={reward} style={{ display: 'contents' }}>
+        <FoundPanel found={found} total={total} last={lastFound} onOpenCard={setViewCard} pinned={!!viewCard} />
+      </div>}
       {reveal && (
         <CardReveal key={reveal.id} id={reveal.id} at={reveal.at} onShow={playCardReveal}
           onFly={() => {
@@ -376,7 +378,8 @@ export default function App() {
       )}
       {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
       <FoundFx ref={fx} sceneSounds={sceneSounds} />
-      <RewardCard open={reward} total={total} onClose={closeReward} />
+      <RewardCard open={reward} total={total} onClose={closeReward}
+        sceneSounds={sceneSounds} onPlayPairs={() => setRewardSeen(true)} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>
   )

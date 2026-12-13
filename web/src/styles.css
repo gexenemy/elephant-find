@@ -133,6 +133,21 @@ html, body { overflow: hidden; }
 .reward-actions button:hover { background: rgba(60,25,10,.75); }
 .reward-actions button.primary { background: linear-gradient(180deg, #f6d27a, #d8962f); color: #3b1606; border-color: #ffe3a0; }
 .reward-actions button.primary:hover { filter: brightness(1.08); }
+.reward-actions .reward-pairs { display: flex; align-items: center; justify-content: center; gap: .45em; padding-block: 9px; }
+.reward-return, .reward-return :is(.reward-title,.reward-card,.reward-actions) { animation: none; }
+.reward-return .reward-back { visibility: hidden; }
+#root .reward-actions button:focus-visible { outline: 2px solid #fff3bd; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .reward-actions { flex-wrap: wrap; justify-content: center; gap: 9px; }
+  .reward-actions button { padding: 9px 14px; font-size: 15px; }
+  .reward-actions .reward-pairs { flex-basis: 100%; }
+}
+@media (max-height: 500px) {
+  .reward-stage { width: min(66vw, calc((100dvh - 128px) * 1.5)); }
+  .reward-actions { flex-wrap: nowrap; gap: 6px; }
+  .reward-actions button { padding: 6px 10px; white-space: nowrap; font-size: 14px; }
+  .reward-actions .reward-pairs { flex-basis: auto; }
+}
 /* after closing: a small button in the corner brings the card back */
 .reward-again { position: absolute; left: 12px; top: 48px; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(240,205,120,.6);
   background: rgba(5,7,13,.65); color: #fbe7b8; font-size: 14px; cursor: pointer; }

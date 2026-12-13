@@ -1,0 +1,133 @@
+/* All placements share the painting's coordinate system, including during zoom. */
+.pairs-hearth { pointer-events: none; }
+.pairs-fire {
+  position: absolute; top: 0; right: 0;
+  opacity: .73; /* Keep the painted texture visible through the moving flame. */
+  width: calc(148 / 1672 * 100%); height: calc(444 / 941 * 100%);
+}
+.pairs-hearth:has(.pairs-fire)::after {
+  content: ''; position: absolute; inset: 0 0 26% 82%;
+  background: radial-gradient(ellipse at 98% 43%, #ffbd5066, #ff750022 36%, transparent 70%);
+}
+.pairs-fire ~ .pairs-cat .nap-rim, .pairs-hearth:has(.pairs-fire)::after {
+  animation: hearth-warmth 2.4s ease-in-out alternate infinite;
+}
+.nap-rim { opacity: .4; }
+@keyframes hearth-warmth { 0%, 62% { opacity: .21; } 45%, 100% { opacity: 1; } 75% { opacity: .7; } }
+
+.pairs-bulb {
+  position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  opacity: .32; background: radial-gradient(circle, #ffffe3 0 4%, currentColor 10%, transparent 64%);
+  animation: pairs-twinkle 4.8s ease-in-out infinite;
+}
+.pairs-bulb::after {
+  content: ''; position: absolute; inset: 32%; background: #ffffe5;
+  clip-path: polygon(50% 0,56% 42%,100% 50%,56% 58%,50% 100%,44% 58%,0 50%,44% 42%);
+}
+@keyframes pairs-twinkle {
+  0%, 80%, 100% { opacity: .12; transform: scale(.66); }
+  21% { opacity: .92; transform: scale(1.13); }
+  42% { opacity: .26; transform: scale(.82); }
+  56% { opacity: .44; transform: scale(.93); }
+}
+
+.pairs-cat {
+  /* The hearth can extend past the viewport. Fit the cat between the rug and the visible edge. */
+  position: absolute; right: max(0px, 50% - 50vw); bottom: max(1.8%, 50% - 48dvh);
+  width: min(300 / 1672 * 100%, 50vw - var(--pairs-width) / 2 - 1dvh);
+  overflow: visible;
+}
+.nap-breath { transform-origin: 178px 188px; animation: nap-inhale 4.2s ease-in-out infinite; }
+.nap-nod { transform-origin: 94px 185px; animation: nap-nod 4.2s .18s ease-in-out infinite; }
+.nap-ear-left { animation: nap-twitch 9.8s -5.3s ease-in-out infinite; }
+.nap-ear-right { animation: nap-twitch 13.6s -1.5s ease-in-out infinite; }
+.nap-tail { transform-origin: 250px 136px; animation: nap-flick 7.6s -1s ease-in-out infinite; }
+@keyframes nap-inhale {
+  0%, 86%, 100% { transform: none; }
+  40% { transform: scale(1.018, 1.043); }
+}
+@keyframes nap-nod {
+  0%, 86%, 100% { transform: none; }
+  40% { transform: translateY(-2.2px) rotate(.65deg); }
+}
+@keyframes nap-twitch {
+  0%, 50%, 58%, 100% { transform: none; }
+  51.4% { transform: rotate(-15deg); }
+  53% { transform: rotate(3deg); }
+  55% { transform: rotate(-6deg); }
+}
+@keyframes nap-flick {
+  0%, 28%, 77%, 100% { transform: none; }
+  42% { transform: rotate(-4deg); }
+  49% { transform: rotate(1deg); }
+  56% { transform: rotate(-2.3deg); }
+}
+
+/* Only the fixed outline is a target. Decorative SVG shapes never catch a stroke. */
+.nap-fur { pointer-events: fill; cursor: pointer; touch-action: none; }
+.pairs-cat:focus { outline: none; }
+.pairs-cat:focus-visible .nap-fur { stroke: #ffe294; stroke-dasharray: 4 7; stroke-width: 2; }
+.nap-face {
+  transform-origin: 96px 138px; transform: rotate(-6deg);
+  transition: transform .48s cubic-bezier(.25,.68,.26,1);
+}
+.nap-chin, .nap-closed, .nap-happy { transition: opacity .12s; }
+.nap-eyes, .nap-meow {
+  transform-origin: 97px 138px; opacity: 0; transform: scaleY(.05);
+  transition: transform .16s ease, opacity .1s;
+}
+.nap-meow { transform-origin: 97px 162px; }
+.nap-happy { opacity: 0; }
+.nap-pupil { transform: translate(-2.7px, var(--look-up, 0px)); transition: transform .24s; }
+.nap-ear-left, .nap-ear-right, .nap-tail { transition: rotate .42s ease-in-out; }
+.pairs-cat:not([data-mood="sleep"]) .nap-chin { opacity: .31; }
+.pairs-cat:not([data-mood="sleep"]) .nap-closed { opacity: 0; }
+.pairs-cat[data-mood="pet"] .nap-face {
+  transform: translate(var(--pet-x), -11px) rotate(calc(-6deg + var(--pet-roll)));
+  transition: transform .19s ease-out;
+}
+.pairs-cat[data-mood="pet"] .nap-happy { opacity: 1; }
+.pairs-cat[data-mood="pet"] :is(.nap-ear-left,.nap-ear-right) { rotate: -13deg; }
+.pairs-cat[data-mood="pet"] .nap-tail { rotate: -5deg; }
+.pairs-cat:is([data-mood="pair"],[data-mood="win"]) .nap-face {
+  transform: translate(-5px, -15px) rotate(3deg);
+  transition: transform .32s cubic-bezier(.18,.8,.31,1.22);
+}
+.pairs-cat:is([data-mood="pair"],[data-mood="win"]) .nap-eyes {
+  opacity: 1; transform: scaleY(.83); transition-duration: .21s, .1s;
+}
+.pairs-cat:is([data-mood="pair"],[data-mood="win"]) :is(.nap-ear-left,.nap-ear-right) { rotate: 8deg; }
+.pairs-cat[data-mood="pair"] .nap-tail { rotate: -3deg; }
+.pairs-cat[data-mood="win"] .nap-face { transform: translate(-2px, -20px) rotate(-2deg); }
+.pairs-cat[data-mood="win"] .nap-eyes { transform: none; }
+.pairs-cat[data-mood="win"] .nap-tail { rotate: -7deg; }
+.pairs-cat[data-mood="win"] .nap-meow { animation: nap-meow .78s .3s both; }
+@keyframes nap-meow {
+  0%, 100% { opacity: 0; transform: scaleY(.05); }
+  15%, 50% { opacity: 1; transform: scaleY(1); }
+  72% { opacity: 1; transform: scaleY(.64); }
+}
+.nap-love { transform-origin: 88px 29px; animation: nap-love 1.26s ease-in-out infinite; }
+@keyframes nap-love {
+  0% { opacity: 0; transform: translateY(14px) scale(.5); }
+  22% { opacity: 1; transform: scale(1.05); }
+  45% { opacity: 1; transform: translateY(-2px) scale(.95); }
+  62% { opacity: 1; transform: translateY(-6px) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-20px) scale(.8); }
+}
+.nap-stars { transform-origin: 70px 20px; animation: nap-stars .98s ease-out both; }
+@keyframes nap-stars {
+  from { opacity: 0; transform: translateY(14px) scale(.46); }
+  30% { opacity: 1; transform: scale(1.14); }
+  to { opacity: 0; transform: translateY(-16px) scale(.85); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pairs-fire, .pairs-bulb, .pairs-hearth::after { display: none; }
+  .pairs-cat[data-mood] .nap-face { transform: rotate(-6deg); }
+  .pairs-cat[data-mood] :is(.nap-ear-left,.nap-ear-right,.nap-tail) { rotate: none; }
+}
+/* In portrait the board uses only the middle of the rug. */
+@media (max-aspect-ratio: 1/1) {
+  .pairs-cat, .pairs-bulb, .pairs-fire, .pairs-hearth::after { display: none; }
+}

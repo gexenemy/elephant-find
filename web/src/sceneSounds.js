@@ -257,15 +257,23 @@ export function createSceneSounds() {
     else window.addEventListener('finder:progress', onProgress, { signal })
   }
 
-  function stop(id) {
+  // Optional recordings (e.g. the mini-game) stay out of the room's startup pack.
+  function preload(id) {
+    if (getContext()) load(id, 'low')
+  }
+
+  function stop(id, fade = 0) {
     const voice = voices.get(id)
     if (!voice) return
+    // Keep a fading source addressable until onended. A rapid replay or
+    // disposal can still stop it immediately, without layering two loops.
+    if (fade && voice.fadeOut) return voice.fadeOut(fade)
     voices.delete(id)
     numberedVoices.delete(id)
     voice.stop?.()
   }
 
-  function play(id, { offset = 0, rate = 1, volume = levels[id] ?? 0.45 } = {}) {
+  function play(id, { offset = 0, rate = 1, volume = levels[id] ?? 0.45, loop = false } = {}) {
     const requested = performance.now()
     stop(id)
     if (typeof id === 'number' && id >= 4) {
@@ -283,6 +291,7 @@ export function createSceneSounds() {
     const ctx = getContext()
     if (!ctx) {
       const media = new Audio(urlFor(id))
+      media.loop = loop
       media.volume = volume
       media.playbackRate = rate
       media.preservesPitch = rate === 1
@@ -300,8 +309,16 @@ export function createSceneSounds() {
       const source = ctx.createBufferSource()
       const gain = ctx.createGain()
       source.buffer = entry.buffer
+      source.loop = loop
       source.playbackRate.value = rate
-      gain.gain.value = volume
+      if (loop) {
+        gain.gain.value = 0
+        gain.gain.setTargetAtTime(volume, ctx.currentTime, .04)
+        voice.fadeOut = seconds => {
+          gain.gain.setTargetAtTime(0, ctx.currentTime, seconds / 6)
+          source.stop(ctx.currentTime + seconds)
+        }
+      } else gain.gain.value = volume
       source.connect(gain).connect(ctx.destination)
       source.onended = () => {
         source.disconnect()
@@ -314,7 +331,7 @@ export function createSceneSounds() {
     if (entry.buffer && ctx.state === 'running') start(offset)
     else Promise.all([entry.ready, unlock()]).then(() => {
       // If the player clicks during warm-up, keep contact sounds aligned with the running animation.
-      start(offset + (performance.now() - requested) / 1000 * rate)
+      start(loop ? offset : offset + (performance.now() - requested) / 1000 * rate)
     })
   }
 
@@ -335,5 +352,5 @@ export function createSceneSounds() {
     context = undefined
   }
 
-  return { prepare, unlock, play, playClip, stop, dispose, prepareTap, playTap }
+  return { prepare, preload, unlock, play, playClip, stop, dispose, prepareTap, playTap }
 }

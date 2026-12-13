@@ -1,4 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { preload } from 'react-dom'
+import PairsGame from './PairsGame.jsx'
+import hearth from './pairs-hearth.webp'
 
 /**
  * Reward for finding every elephant: the New Year greeting card (export/reward_card.jpg).
@@ -18,9 +21,8 @@ const plural = (n, one, few, many) => {
   return many
 }
 
-function useFx(ref, open) {
+function useFx(ref, returning) {
   useEffect(() => {
-    if (!open) return
     const cv = ref.current
     const ctx = cv.getContext('2d')
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
@@ -40,7 +42,7 @@ function useFx(ref, open) {
       x: Math.random(), y: Math.random(), v: rnd(0.015, 0.04), tw: rnd(1, 3), ph: rnd(0, 6.3), s: rnd(2, 5),
     }))
     let sparks = []
-    let burst = false
+    let burst = returning
     const t0 = performance.now()
     let last = t0
     let raf = 0
@@ -105,18 +107,34 @@ function useFx(ref, open) {
     }
     raf = requestAnimationFrame(draw)
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize) }
-  }, [ref, open])
+  }, [ref, returning])
 }
 
-export default function RewardCard({ open, total, onClose }) {
+export default function RewardCard({ open, total, onClose, sceneSounds, onPlayPairs }) {
+  // Keep the room in reward mode, but unmount the postcard and its animation loops.
+  const [entry, setEntry] = useState(null)
+  const [saved, setSaved] = useState(null)
+  if (!open) return null
+  if (entry) return <PairsGame initial={saved} entry={entry} sceneSounds={sceneSounds}
+    onExit={round => { setSaved(round); setEntry(null) }} />
+
+  preload(hearth, { as: 'image', fetchPriority: 'low' })
+  return <Greeting total={total} onClose={onClose} saved={saved} onPairs={event => {
+    onPlayPairs()
+    setEntry(event.detail === 0 ? 'keyboard' : 'pointer')
+  }} />
+}
+
+function Greeting({ total, onClose, saved, onPairs }) {
   const fx = useRef(null)
   const tilt = useRef(null)
-  useFx(fx, open)
+  const returning = !!saved
+  useFx(fx, returning)
 
   // Which side faces the player: decided from the card's live transform every frame (backface-visibility alone
   // is not honoured by every renderer - the front was showing mirrored while the card spun).
   useEffect(() => {
-    if (!open) return
+    if (returning) return
     let raf = 0
     const tick = () => {
       const card = document.querySelector('.reward-card')
@@ -131,16 +149,14 @@ export default function RewardCard({ open, total, onClose }) {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [open])
+  }, [returning])
 
   useEffect(() => {
-    if (!open) return
-    const key = (e) => { if (e.key === 'Escape') onClose() }
+    const key = (e) => { if (e.key === 'Escape' && !e.repeat) onClose() }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [open, onClose])
+  }, [onClose])
 
-  if (!open) return null
   // the card leans a little after the mouse
   const onMove = (e) => {
     const el = tilt.current
@@ -159,7 +175,8 @@ export default function RewardCard({ open, total, onClose }) {
     el.style.setProperty('--ry', '0deg'); el.style.setProperty('--rx', '0deg')
   }
   return (
-    <div className="reward" onPointerDown={(e) => e.stopPropagation()}>
+    <div className={returning ? 'reward reward-return' : 'reward'} role="dialog" aria-modal="true"
+      aria-label="Новогодняя открытка" onPointerDown={(e) => e.stopPropagation()}>
       <canvas ref={fx} className="reward-fx" />
       <div className="reward-title">
         <span>Ура! Все {total} {plural(total, 'слон найден', 'слона найдены', 'слонов найдены')}!</span>
@@ -189,7 +206,16 @@ export default function RewardCard({ open, total, onClose }) {
       </div>
       <div className="reward-actions">
         <button onClick={onClose}>Закрыть</button>
-        <button className="primary" onClick={() => window.location.reload()}>Играть снова</button>
+        <button onClick={() => window.location.reload()}>Искать заново</button>
+        <button className="primary reward-pairs" autoFocus onClick={onPairs}>
+          <svg width="23" height="21" viewBox="0 0 26 24" fill="none" stroke="currentColor"
+            strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 20 2 6l9-4 1 3" />
+            <rect x="10" y="5" width="13" height="17" rx="2.5" transform="rotate(10 16 13)" />
+            <path d="m17 9 1 3 2 2-3 1-1 3-1-3-2-2 2-1Z" fill="currentColor" stroke="none" />
+          </svg>
+          {saved && (saved.moves || saved.open.length) && saved.matched.length < total ? 'Продолжить партию' : 'Найди пару'}
+        </button>
       </div>
     </div>
   )
