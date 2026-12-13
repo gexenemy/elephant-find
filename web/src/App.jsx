@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { preload } from 'react-dom'
 import * as THREE from 'three'
 import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber'
@@ -190,6 +190,30 @@ export default function App() {
   }, [cardMusic])
   // reward: the greeting card once every elephant is found (rewardCard.jsx); ?reward=1 previews it
   const [reward, setReward] = useState(false)
+  const [pairsEntry, setPairsEntry] = useState(null)
+  const playingPairs = reward && pairsEntry !== null
+  const panelLayer = useRef(null)
+  useLayoutEffect(() => {
+    const layer = panelLayer.current
+    if (!playingPairs || !layer) return
+    // The opaque board covers the drawer. Let the board paint first, then
+    // rasterize the resized drawer underneath it while the game is still open.
+    let timer
+    function restore() {
+      layer.style.visibility = ''
+    }
+    function onResize() {
+      layer.style.visibility = 'hidden'
+      clearTimeout(timer)
+      timer = setTimeout(restore, 60)
+    }
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      clearTimeout(timer)
+      restore()
+    }
+  }, [playingPairs])
   const [started, setStarted] = useState(false) // start screen passed (intro.jsx)
   const { mode, setMode, tactile, hover, links } = useClickMode()
   const inspecting = !!viewCard || reward
@@ -227,6 +251,10 @@ export default function App() {
     else pressBooks(event)
   }
   const [rewardSeen, setRewardSeen] = useState(false)
+  const changePairs = useCallback(entry => {
+    setPairsEntry(entry)
+    setRewardSeen(true)
+  }, [])
   const closeReward = useCallback(() => { setReward(false); setRewardSeen(true) }, [])
 
   useEffect(() => {
@@ -258,7 +286,14 @@ export default function App() {
   }, [])
 
   const BG = 'bg_room_bullfinch.webp'
-  const frame = useFrameLayout(16 / 9, params.maxBottomCrop)
+  // Only the matching board is opaque. Both postcards still show the room.
+  const setCanvasSize = useRef(null)
+  const restoreCanvas = useCallback(({ vw, vh }) => {
+    // Fiber's ResizeObserver runs after the first frame back. Resize the
+    // centered canvas with the painting so the camera never uses stale bounds.
+    setCanvasSize.current?.(vw, vh, (window.innerHeight - vh) / 2, (window.innerWidth - vw) / 2)
+  }, [])
+  const frame = useFrameLayout(16 / 9, params.maxBottomCrop, playingPairs, restoreCanvas)
   const [renderWidth, setRenderWidth] = useState(params.renderWidth)
   const maxDpr = Math.min(2, renderWidth / Math.max(1, frame.vw))
   const total = ready?.targets.length ?? 1
@@ -290,7 +325,7 @@ export default function App() {
         onEnded={() => setTrack(index => (index + 1) % MUSIC_TRACKS.length)} />
       <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
       {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
-      <div className="backdrop" style={{ backgroundImage: `url(${BG})` }} />
+      <div className="backdrop" hidden={playingPairs} style={{ backgroundImage: `url(${BG})` }} />
       <div className="stage" inert={reward} style={{ width: frame.vw, height: frame.vh }}
         data-tactile={feedback ? '' : undefined} onPointerDown={feedback ? pressStage : undefined}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
@@ -312,9 +347,10 @@ export default function App() {
           events={tactile && !compareClicks ? roomEvents : undefined}
           onPointerMissed={feedback ? undefined : pressBooks}
           shadows={params.shadows && 'percentage'} // soft PCF shadows on the painting
-          dpr={[Math.min(1, maxDpr), maxDpr]}
+          dpr={playingPairs ? ready.gl.getPixelRatio() : [Math.min(1, maxDpr), maxDpr]}
           gl={{ alpha: true }} // transparent canvas over the painted room
-          onCreated={({ gl }) => {
+          onCreated={({ gl, setSize }) => {
+            setCanvasSize.current = setSize
             gl.toneMapping = TONE_MAPPINGS[params.toneMapping] ?? THREE.AgXToneMapping
             gl.toneMappingExposure = params.exposure
           }}
@@ -378,7 +414,7 @@ export default function App() {
         )}
       </div>
       {!found.length && <CardEffectsWarmup />}
-      {ready && <div inert={reward || !!reveal} style={{ display: 'contents' }}>
+      {ready && <div ref={panelLayer} inert={reward || !!reveal} style={{ display: 'contents' }}>
         <FoundPanel found={found} total={total} last={lastFound}
           pendingIds={[...waitingCards, ...cardsToReveal.map(card => card.id)]}
           onOpenCard={setViewCard} pinned={!!viewCard} />
@@ -392,9 +428,9 @@ export default function App() {
           onDone={finishCardReveal} />
       )}
       {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
-      <FoundFx ref={fx} sceneSounds={sceneSounds} />
+      {!playingPairs && <FoundFx ref={fx} sceneSounds={sceneSounds} />}
       <RewardCard open={reward} allFound={allFound} total={total} onClose={closeReward}
-        sceneSounds={sceneSounds} onPlayPairs={() => setRewardSeen(true)} />
+        sceneSounds={sceneSounds} entry={pairsEntry} onEntryChange={changePairs} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>
   )

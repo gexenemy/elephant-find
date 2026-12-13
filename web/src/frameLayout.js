@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 
 /**
  * The room fills the width until the window would crop more than maxBottomCrop off the bottom.
@@ -15,18 +15,26 @@ export function computeTopFitLayout(winW, winH, aspect, maxBottomCrop) {
   return { fw, fh, vw: fw, vh: Math.min(winH, fh), ox: 0, oy: 0 }
 }
 
-export function useFrameLayout(aspect, maxBottomCrop) {
-  const get = () => computeTopFitLayout(window.innerWidth, window.innerHeight, aspect, maxBottomCrop)
-  const [layout, setLayout] = useState(get)
-  useEffect(() => {
-    const onResize = () => setLayout(get())
+export function useFrameLayout(aspect, maxBottomCrop, paused = false, onResume) {
+  const [layout, setLayout] = useState(() =>
+    computeTopFitLayout(window.innerWidth, window.innerHeight, aspect, maxBottomCrop))
+  useLayoutEffect(() => {
+    if (paused) return
+    const onResize = () => {
+      const next = computeTopFitLayout(window.innerWidth, window.innerHeight, aspect, maxBottomCrop)
+      // Retain the cached room frame when the window returned to its original size.
+      setLayout(prev => prev.fw === next.fw && prev.fh === next.fh && prev.vh === next.vh ? prev : next)
+      return next
+    }
+    const current = onResize()
+    onResume?.(current)
     window.addEventListener('resize', onResize)
     document.addEventListener('fullscreenchange', onResize)
     return () => {
       window.removeEventListener('resize', onResize)
       document.removeEventListener('fullscreenchange', onResize)
     }
-  }, [aspect, maxBottomCrop]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [aspect, maxBottomCrop, paused, onResume])
   return layout
 }
 
