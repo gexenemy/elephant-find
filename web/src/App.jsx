@@ -181,7 +181,10 @@ export default function App() {
   const [reward, setReward] = useState(false)
   const [started, setStarted] = useState(false) // start screen passed (intro.jsx)
   const { mode, setMode, tactile, hover, links } = useClickMode()
-  const inRoom = !!ready && started && !reveal && !viewCard && !reward
+  const inspecting = !!viewCard || reward
+  const inRoom = !!ready && started && !reveal && !inspecting
+  // The drawer can open mid-find. Keep drawing until every newly earned card has landed.
+  const holdRoom = !!ready && started && inspecting && !cardWait && !reveal && !params.bloom
   useEffect(() => {
     if (inRoom && !cardWait) return links?.life.listen()
   }, [links, inRoom, cardWait])
@@ -308,7 +311,7 @@ export default function App() {
           <Suspense fallback={null}>
             <FinderScene sceneSounds={sceneSounds} onReady={onReady} onFound={onFound}
               onPaintedPress={pressBooks} onContact={feedback ? contact : undefined}
-              inRoom={inRoom} hoverEnabled={hover} links={links} bookAt={bookAt} frame={frame} />
+              inRoom={inRoom} holdRoom={holdRoom} hoverEnabled={hover} links={links} bookAt={bookAt} frame={frame} />
           </Suspense>
           {params.bloom && (
             <EffectComposer multisampling={4} ref={(c) => (window.__composer = c)}>

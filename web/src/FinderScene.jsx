@@ -68,7 +68,7 @@ function pickRoomItem(hits, dialLight, globes) {
   return null
 }
 
-export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPress, onContact, inRoom, hoverEnabled, links, bookAt, frame }) {
+export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPress, onContact, inRoom, holdRoom, hoverEnabled, links, bookAt, frame }) {
   // the 4th argument reports download progress to the start screen (intro.jsx)
   const gltf = useLoader(SceneLoader, GLB_URL, undefined, reportProgress)
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
@@ -89,11 +89,13 @@ export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPr
   const trains = useMemo(() => setupTrains(gltf.scene), [gltf])
   const set = useThree((s) => s.set)
   const size = useThree((s) => s.size)
+  const dpr = useThree((s) => s.viewport.dpr)
   const gl = useThree((s) => s.gl)
   const pops = useRef([])
   // Every moving toy can leave the pointer. Only some clips affect the shadow map.
   const clickActions = useRef(new Map())
   const lastShadowTime = useRef(-Infinity)
+  const heldFrameValid = useRef(false)
   // Little burst of falling sparkles for toys tagged with sparkle (the red ball on the tree), see sparkle.js
   const sparkles = useMemo(() => setupSparkles(gltf.scene), [gltf])
   // Heart on the tree: every click sends out a glowing heart-shaped aura in the next garland colour (aura.js)
@@ -148,6 +150,20 @@ export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPr
   useLayoutEffect(() => {
     if (camera) applyBlenderCamera(camera, size.width, size.height, frame)
   }, [camera, size.width, size.height, frame])
+
+  // Keep the last composited canvas image. A new viewport or restored surface needs a fresh frame.
+  useLayoutEffect(() => {
+    if (!holdRoom) return
+    const refresh = () => { heldFrameValid.current = false }
+    refresh()
+    gl.domElement.addEventListener('webglcontextrestored', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      gl.domElement.removeEventListener('webglcontextrestored', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      lastShadowTime.current = -Infinity
+    }
+  }, [holdRoom, gl, frame, size.width, size.height, dpr])
 
   // The packed scene has its materials before their pixels arrive. Compile the scene
   // and outline then, but keep the scene detached until the textures and mask are ready.
@@ -434,11 +450,19 @@ export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPr
     })
     hover.current?.update(dt, clipsMoved || casterMoved, hoverEnabled)
     outlines.update(dt) // last: draws its mask with every animation of this frame applied
+    // Positive priority takes over the draw from Fiber only during inspection. Keep the
+    // clock and simulations running, and draw one final frame after the last effect ends.
+    if (holdRoom) {
+      const moving = clipsMoved || casterMoved || founds.current.length > 0 || outlines.effects.length > 0
+      if (!moving && heldFrameValid.current) return
+      heldFrameValid.current = !moving
+    }
     if (warm && CACHE_ROOM_SHADOWS && (casterMoved || t - lastShadowTime.current >= IDLE_SHADOW_INTERVAL)) {
       gl.shadowMap.needsUpdate = true
       lastShadowTime.current = t
     }
-  })
+    if (holdRoom) gl.render(state.scene, state.camera)
+  }, holdRoom ? 1 : 0)
 
   // First hit decides; transparent containers (glass bauble, snow globe, candle jar) let the click through.
   const handlePointerDown = (e) => {
