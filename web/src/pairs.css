@@ -27,23 +27,16 @@
 }
 .pairs-moves { justify-self: end; }
 .pairs-won .pairs-heading h1 { grid-area: 1 / 2; font-size: 4.8cqw; }
-.pairs-won .pairs-score { display: none; }
 .pairs-won .pairs-moves { grid-area: 1 / 3; }
 .pairs button { font: inherit; color: inherit; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.pairs .pairs-exit, .pairs .pairs-replay {
+.pairs .pairs-exit {
+  position: absolute; top: 3dvh; left: 2vw;
   display: flex; justify-content: center; align-items: center; gap: .38em;
   font-size: clamp(14px, 2.5dvh, 24px); padding: .6em 1em;
   background: linear-gradient(#502616, #270e0a); border: 1px solid #e8ba6e;
   box-shadow: inset 0 1px #fff3, 0 3px 8px #21080480; border-radius: 2em;
   transition: filter .18s, transform .18s;
 }
-.pairs .pairs-exit { position: absolute; top: 3dvh; left: 2vw; }
-.pairs .pairs-replay {
-  grid-area: 1 / 1; justify-self: start; font-size: max(12px, 2.8cqw); padding: .62em .85em;
-  color: #401608; background: linear-gradient(#ffe197, #e6a035); border-color: #ffe3a0;
-  animation: pairs-win .45s .35s ease-out both;
-}
-@keyframes pairs-win { from { opacity: 0; scale: .85; } 65% { scale: 1.05; } }
 .pairs-grid { display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(4, 1fr); gap: 1.8% 2%; aspect-ratio: 20 / 17; }
 .pairs .pairs-tile {
   position: relative; min-width: 0; min-height: 0; perspective: 60cqw; background: none;
@@ -89,7 +82,7 @@
 @media (hover: hover) {
   .pairs-tile[aria-disabled=false]:hover { transform: translateY(-3px); }
   .pairs-tile[aria-disabled=false]:hover .pairs-flip { box-shadow: 0 .55cqw 1cqw #220000, 0 0 .7cqw #ffcf74aa; }
-  .pairs-exit:hover, .pairs-replay:hover { filter: brightness(1.19); }
+  .pairs-exit:hover { filter: brightness(1.19); }
 }
 /* The inner pose already pivots at the tip. Leave pointer coordinates alone. */
 @media (hover: hover) and (pointer: fine) {
@@ -116,11 +109,7 @@
   .pairs-heading { height: 13cqw; margin-bottom: 3cqw; font-size: max(12px, 4.1cqw); }
   .pairs-heading h1 { font-size: 7cqw; }
   .pairs-won .pairs-heading h1 { font-size: 5.2cqw; }
-  .pairs .pairs-replay { font-size: max(12px, 3cqw); }
   .pairs .pairs-exit { top: 1.5dvh; left: 4vw; font-size: 15px; }
-}
-@container (max-width: 430px) {
-  .pairs .pairs-replay { padding-inline: .62em; }
 }
 @container (max-width: 290px) {
   .pairs-won .pairs-heading { grid-template-columns: auto 1fr auto; }

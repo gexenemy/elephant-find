@@ -1,19 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { preload } from 'react-dom'
 import { trackCardTurn } from './cardTurn.js'
 import PairsGame from './PairsGame.jsx'
 import hearth from './pairs-hearth.webp'
 
 /**
- * Reward for finding every elephant: the New Year greeting card (export/reward_card.jpg).
+ * The room and the matching game each unlock a New Year postcard.
  *
  * The room dims and blurs, the card flies up from below spinning (its golden back first), turns its face
  * to the player and settles with a little bounce; when it lands a ring of golden sparkles bursts out of it,
  * then a gleam runs across the card. Soft snow and gold glitter keep falling over everything, the card
- * breathes with a warm glow and tilts after the mouse. Esc / «Закрыть» closes it.
+ * breathes with a warm glow and tilts after the mouse. Esc returns to the room.
  * Preview without finding the elephants: ?reward=1 (opens a moment after loading) or __finder.showReward().
  */
 const LAND = 1.25 // s after opening: the card has landed (sparkle burst)
+const elephantsCard = 'reward_card.jpg?v=d64ceb6d6591'
+const pairsCard = 'reward_pairs.jpg'
 
 const plural = (n, one, few, many) => {
   const a = n % 10, b = n % 100
@@ -119,25 +121,40 @@ function RewardEffects({ returning }) {
   return <canvas ref={ref} className="reward-fx" />
 }
 
-export default function RewardCard({ open, total, onClose, sceneSounds, onPlayPairs }) {
-  // Keep the room in reward mode, but unmount the postcard and its animation loops.
+export default function RewardCard({ open, allFound, total, onClose, sceneSounds, onPlayPairs }) {
+  // Keep the room paused across transitions, with only one dialog mounted.
   const [entry, setEntry] = useState(null)
   const [saved, setSaved] = useState(null)
+  const [unlocked, setUnlocked] = useState(false)
+  const exitPairs = useCallback((round, destination) => {
+    const won = round.matched.length === total
+    if (won) setUnlocked(true)
+    setSaved(won ? null : round)
+    setEntry(null)
+    if (destination === 'room') onClose()
+  }, [onClose, total])
+
+  // Download each illustration during the preceding activity, never at startup.
+  if (allFound) preload(elephantsCard, { as: 'image' })
   if (!open) return null
-  if (entry) return <PairsGame initial={saved} entry={entry} sceneSounds={sceneSounds}
-    onExit={round => { setSaved(round); setEntry(null) }} />
+  if (entry) {
+    preload(pairsCard, { as: 'image', fetchPriority: 'low' })
+    return <PairsGame initial={saved} entry={entry} sceneSounds={sceneSounds} onExit={exitPairs} />
+  }
 
   preload(hearth, { as: 'image', fetchPriority: 'low' })
-  return <Greeting total={total} onClose={onClose} saved={saved} onPairs={event => {
+  return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={event => {
     onPlayPairs()
     setEntry(event.detail === 0 ? 'keyboard' : 'pointer')
   }} />
 }
 
-function Greeting({ total, onClose, saved, onPairs }) {
+function Greeting({ total, onClose, saved, unlocked, onPairs }) {
   const card = useRef(null)
   const tilt = useRef(null)
+  const [second, setSecond] = useState(unlocked && !saved)
   const returning = !!saved
+  const resume = saved && (saved.moves > 0 || saved.open.length > 0)
   const reduce = useSyncExternalStore(subscribeMotion, reducedMotion)
 
   useLayoutEffect(() => {
@@ -176,13 +193,16 @@ function Greeting({ total, onClose, saved, onPairs }) {
       aria-label="Новогодняя открытка" onPointerDown={(e) => e.stopPropagation()}>
       {!reduce && <RewardEffects returning={returning} />}
       <div className="reward-title">
-        <span>Ура! Все {total} {plural(total, 'слон найден', 'слона найдены', 'слонов найдены')}!</span>
+        <span>{second ? 'Все пары найдены!' :
+          `Ура! Все ${total} ${plural(total, 'слон найден', 'слона найдены', 'слонов найдены')}!`}</span>
       </div>
       <div className="reward-stage" onMouseMove={onMove} onMouseLeave={onLeave}>
         <div className="reward-tilt" ref={tilt}>
           <div className="reward-card" ref={card}>
             <div className="reward-face reward-front">
-              <img src="reward_card.jpg" alt="С Новым годом!" draggable={false} />
+              <img src={second ? pairsCard : elephantsCard} draggable={false}
+                alt={second ? 'С Новым годом! Слонёнок на козлике летит над зимним городом' :
+                  'С Новым годом! Слонёнок с флажком на козлике среди ёлочных игрушек'} />
               <div className="reward-shine" />
               <div className="reward-gleam" />
             </div>
@@ -202,8 +222,11 @@ function Greeting({ total, onClose, saved, onPairs }) {
         </div>
       </div>
       <div className="reward-actions">
-        <button onClick={onClose}>Закрыть</button>
-        <button onClick={() => window.location.reload()}>Искать заново</button>
+        <button onClick={onClose}>В комнату</button>
+        {!second && <button onClick={() => window.location.reload()}>Искать заново</button>}
+        {unlocked && <button onClick={() => setSecond(!second)}>
+          {second ? 'Первая открытка' : 'Вторая открытка'}
+        </button>}
         <button className="primary reward-pairs" autoFocus onClick={onPairs}>
           <svg width="23" height="21" viewBox="0 0 26 24" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
@@ -211,7 +234,7 @@ function Greeting({ total, onClose, saved, onPairs }) {
             <rect x="10" y="5" width="13" height="17" rx="2.5" transform="rotate(10 16 13)" />
             <path d="m17 9 1 3 2 2-3 1-1 3-1-3-2-2 2-1Z" fill="currentColor" stroke="none" />
           </svg>
-          {saved && (saved.moves || saved.open.length) && saved.matched.length < total ? 'Продолжить партию' : 'Найди пару'}
+          {resume ? 'Продолжить партию' : unlocked ? 'Сыграть ещё' : 'Найди пару'}
         </button>
       </div>
     </div>

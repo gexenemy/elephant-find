@@ -14,7 +14,7 @@ const W = 2154, H = 419, SW = 147, TOP = 182, BOT = 369
 const SHOW_ON_FIND = 3200 // ms the drawer stays up after a find
 // pinned: a card opened from the drawer is being looked at - the drawer stays up until that card is closed
 // (only for re-viewing from the drawer; a fresh find still comes up by itself and folds away after SHOW_ON_FIND)
-export default function FoundPanel({ found, total = 12, last, onOpenCard, pinned = false }) {
+export default function FoundPanel({ found, total = 12, last, pendingIds, onOpenCard, pinned = false }) {
   const [manualOpen, setManualOpen] = useState(false)
   const [auto, setAuto] = useState(false)
   const [flash, setFlash] = useState(null)
@@ -50,8 +50,8 @@ export default function FoundPanel({ found, total = 12, last, onOpenCard, pinned
       {CX.slice(0, n).map((cx, i) => {
         const id = i + 1
         const isFound = found.includes(id)
-        // the newest find stays empty until its card (or golden elephant) "lands" in the slot
-        const pending = last && last.id === id && !landed.has(id)
+        // The counter updates on click. Only landing can reveal a queued card in the drawer.
+        const pending = !landed.has(id) && (pendingIds.includes(id) || last?.id === id)
         const card = isFound && !pending && CARDS[id] ? CARDS[id] : null
         return (
           <div key={id} data-id={id}

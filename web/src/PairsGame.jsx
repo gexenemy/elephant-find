@@ -7,6 +7,7 @@ import './pairs.css'
 const ids = Object.keys(CARDS)
 const NEXT_TURN_MS = 500
 const MISS_MS = 1150
+const CELEBRATION_MS = 3000 // let the last flip, sparkles and the cat's cheer finish
 const flipSound = 'pairs-flip.mp3'
 
 // Arrow keys follow the current layout, including after rotating the screen.
@@ -23,9 +24,7 @@ function moveFocus(event) {
 }
 
 export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
-  const [round, setRound] = useState(() =>
-    initial && initial.matched.length < ids.length ? initial : deal(ids))
-  const [game, setGame] = useState({ number: 0, keyboard: entry === 'keyboard' })
+  const [round, setRound] = useState(() => initial ?? deal(ids))
   const { deck, open, matched, moves } = round
   const won = matched.length === ids.length
   const missed = open.length === 2
@@ -75,17 +74,18 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
     }
   }
 
-  function replay(event) {
-    clearTimeout(chime.current)
-    setRound(deal(ids))
-    setGame({ number: game.number + 1, keyboard: event.detail === 0 })
-  }
-  const leave = () => onExit(coverMiss(round))
+  useEffect(() => {
+    if (!won) return
+    const timer = setTimeout(() => onExit(round, 'postcard'), CELEBRATION_MS)
+    return () => clearTimeout(timer)
+  }, [won, round, onExit])
+
+  const leave = () => onExit(coverMiss(round), 'room')
   useEffect(() => {
     function escape(event) {
       if (event.key !== 'Escape' || event.repeat) return
       event.stopImmediatePropagation()
-      onExit(coverMiss(round))
+      onExit(coverMiss(round), 'room')
     }
     window.addEventListener('keydown', escape, true)
     return () => window.removeEventListener('keydown', escape, true)
@@ -93,22 +93,21 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
   return (
     <section className={won ? 'pairs pairs-won' : 'pairs'} role="dialog" aria-modal="true"
       aria-label="Найди пару">
-      <PairsHearth catRef={cat} game={game.number} sceneSounds={sceneSounds} />
+      <PairsHearth catRef={cat} sceneSounds={sceneSounds} />
       <button className="pairs-exit" onClick={leave}>
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
           strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M17 10H3m6-6-6 6 6 6"/>
         </svg>
-        К открытке
+        В комнату
       </button>
       <div className="pairs-table">
         <header className="pairs-heading">
           <span className="pairs-score">Пары <b>{matched.length} / {ids.length}</b></span>
           <h1>{won ? 'Все пары найдены!' : 'Найди пару'}</h1>
           <span className="pairs-moves">Ходы <b>{moves}</b></span>
-          {won && <button className="pairs-replay" autoFocus onClick={replay}>Сыграть ещё</button>}
         </header>
-        <div key={game.number} className="pairs-grid" onKeyDown={moveFocus}>
+        <div className="pairs-grid" onKeyDown={moveFocus}>
           {deck.map((id, i) => {
             const card = CARDS[id]
             const found = matched.includes(id)
@@ -116,7 +115,7 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
             const label = found ? card.title + ', пара найдена' : up ? card.title : 'Рубашкой вверх'
             return (
               <button key={i} className={`pairs-tile${found ? ' is-matched' : up ? ' is-open' : ''}`}
-                style={{ '--i': i }} onClick={() => choose(i)} autoFocus={game.keyboard && i === (open[0] ?? 0)}
+                style={{ '--i': i }} onClick={() => choose(i)} autoFocus={entry === 'keyboard' && i === (open[0] ?? 0)}
                 aria-label={`Карта ${i + 1}. ${label}`} aria-disabled={found || up || (missed && !canSkipMiss)}>
                 <span className="pairs-flip">
                   <span className="pairs-back" />

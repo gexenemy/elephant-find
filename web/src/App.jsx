@@ -148,7 +148,8 @@ export default function App() {
   const totalRef = useRef(0)
   const foundCount = useRef(0) // finds so far (each elephant is found only once: FinderScene checks found)
   const [lastFound, setLastFound] = useState(null) // { id } of the latest find: the drawer comes up and lights it
-  const [cardWait, setCardWait] = useState(0) // cards waiting for their elephant's animation
+  const [waitingCards, setWaitingCards] = useState([]) // IDs waiting for their elephant's animation
+  const cardWait = waitingCards.length
   const [cardsToReveal, setCardsToReveal] = useState([])
   const reveal = cardsToReveal[0]
   const [cardMusic] = useState(createCardMusic)
@@ -171,10 +172,11 @@ export default function App() {
     // the card comes only after the elephant's own animation has played to the end (+ a short pause)
     if (CARDS[id]) {
       preload(CARDS[id].src, { as: 'image' })
+      preload(CARDS[id].thumb, { as: 'image', fetchPriority: 'low' })
       cardMusic.prepare()
-      setCardWait((n) => n + 1) // the reward for the last elephant waits for its card too
+      setWaitingCards(ids => [...ids, id])
       setTimeout(() => {
-        setCardWait(n => n - 1)
+        setWaitingCards(ids => ids.filter(waiting => waiting !== id))
         setCardsToReveal(queue => [...queue, { id, at }])
       }, Math.max(700, showTime * 1000 + 450))
     }
@@ -277,10 +279,10 @@ export default function App() {
     }
   }, [ready, started, cardMusic])
   useEffect(() => {
-    if (!allFound || rewardSeen || reveal || cardWait) return
+    if (!allFound || rewardSeen || reveal || cardWait || viewCard) return
     const id = setTimeout(() => setReward(true), 1800) // let the last elephant finish its little show
     return () => clearTimeout(id)
-  }, [allFound, rewardSeen, reveal, cardWait])
+  }, [allFound, rewardSeen, reveal, cardWait, viewCard])
   return (
     <div className="viewport top">
       <audio ref={music} src={MUSIC_TRACKS[track]} muted={musicMuted} preload="none"
@@ -376,7 +378,9 @@ export default function App() {
       </div>
       {!found.length && <CardEffectsWarmup />}
       {ready && <div inert={reward} style={{ display: 'contents' }}>
-        <FoundPanel found={found} total={total} last={lastFound} onOpenCard={setViewCard} pinned={!!viewCard} />
+        <FoundPanel found={found} total={total} last={lastFound}
+          pendingIds={[...waitingCards, ...cardsToReveal.map(card => card.id)]}
+          onOpenCard={setViewCard} pinned={!!viewCard} />
       </div>}
       {reveal && (
         <CardReveal key={reveal.id} id={reveal.id} at={reveal.at} onShow={playCardReveal}
@@ -388,7 +392,7 @@ export default function App() {
       )}
       {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
       <FoundFx ref={fx} sceneSounds={sceneSounds} />
-      <RewardCard open={reward} total={total} onClose={closeReward}
+      <RewardCard open={reward} allFound={allFound} total={total} onClose={closeReward}
         sceneSounds={sceneSounds} onPlayPairs={() => setRewardSeen(true)} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>

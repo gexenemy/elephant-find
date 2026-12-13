@@ -86,7 +86,7 @@ html, body { overflow: hidden; }
 }
 @keyframes hearth-roast-still { 0%, 100% { opacity: 0; } 14%, 84% { opacity: 1; } }
 
-/* ---------- reward: the greeting card when every elephant is found (rewardCard.jsx) ---------- */
+/* ---------- greeting cards for the room and the matching game (rewardCard.jsx) ---------- */
 .reward { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto 1fr auto; justify-items: center;
   align-items: center; padding: 3vh 3vw 3.5vh; box-sizing: border-box; overflow: hidden;
   background: radial-gradient(ellipse at 50% 55%, rgba(60,22,8,.55), rgba(3,5,12,.82) 70%);
@@ -112,7 +112,7 @@ html, body { overflow: hidden; }
   84% { transform: translateY(.6vh) scale(.985) rotateY(-3.5deg) rotateZ(-.5deg); }
   100% { opacity: 1; transform: translateY(0) scale(1) rotateY(0deg) rotateZ(0deg); } }
 @keyframes reward-breathe { 0%, 100% { filter: drop-shadow(0 0 18px rgba(255,190,90,.35)); } 50% { filter: drop-shadow(0 0 34px rgba(255,200,110,.6)); } }
-/* Face forward by default, including reduced motion and returns from the matching game. */
+/* Face forward by default, including reduced motion and a saved round. */
 .reward-card:not(.show-back) .reward-back, .reward-card.show-back .reward-front { visibility: hidden; }
 .reward-face { position: absolute; inset: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 3px #e9c46f, 0 0 0 6px rgba(120,40,10,.9), 0 24px 60px rgba(0,0,0,.6); }
 .reward-front img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
@@ -128,7 +128,8 @@ html, body { overflow: hidden; }
   background: linear-gradient(105deg, transparent 38%, rgba(255,245,215,.0) 42%, rgba(255,245,215,.55) 50%, rgba(255,245,215,0) 58%, transparent 62%);
   transform: translateX(-80%); animation: reward-gleam 7s ease-in-out 1.75s infinite; }
 @keyframes reward-gleam { 0% { transform: translateX(-80%); } 18%, 100% { transform: translateX(80%); } }
-.reward-actions { position: relative; z-index: 3; display: flex; gap: 14px; animation: reward-title .8s ease-out 2.1s both; }
+.reward-actions { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center;
+  gap: 14px; animation: reward-title .8s ease-out 2.1s both; }
 .reward-actions button { font: 600 16px/1 system-ui, sans-serif; padding: 11px 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid rgba(240,205,120,.7); background: rgba(20,10,6,.55); color: #fbe7b8; }
 .reward-actions button:hover { background: rgba(60,25,10,.75); }
@@ -138,13 +139,13 @@ html, body { overflow: hidden; }
 .reward-return, .reward-return :is(.reward-title,.reward-card,.reward-actions) { animation: none; }
 #root .reward-actions button:focus-visible { outline: 2px solid #fff3bd; outline-offset: 3px; }
 @media (max-width: 600px) {
-  .reward-actions { flex-wrap: wrap; justify-content: center; gap: 9px; }
+  .reward-actions { gap: 9px; }
   .reward-actions button { padding: 9px 14px; font-size: 15px; }
   .reward-actions .reward-pairs { flex-basis: 100%; }
 }
 @media (max-height: 500px) {
   .reward-stage { width: min(66vw, calc((100dvh - 128px) * 1.5)); }
-  .reward-actions { flex-wrap: nowrap; gap: 6px; }
+  .reward-actions { gap: 6px; }
   .reward-actions button { padding: 6px 10px; white-space: nowrap; font-size: 14px; }
   .reward-actions .reward-pairs { flex-basis: auto; }
 }

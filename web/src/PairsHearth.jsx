@@ -130,7 +130,7 @@ function Fire({ sceneSounds }) {
   return <canvas className="pairs-fire" width={222} height={666} ref={ref} aria-hidden="true" />
 }
 
-export default memo(function PairsHearth({ catRef, game, sceneSounds }) {
+export default memo(function PairsHearth({ catRef, sceneSounds }) {
   return (
     <div className="pairs-hearth">
       {fireEnabled && <Fire sceneSounds={sceneSounds} />}
@@ -140,7 +140,7 @@ export default memo(function PairsHearth({ catRef, game, sceneSounds }) {
           width: r * 12 / 1672 * 100 + '%', color, animationDelay: (i * .53 - 5) + 's',
         }} />
       ))}
-      <PairsCat key={game} ref={catRef} sceneSounds={sceneSounds} />
+      <PairsCat ref={catRef} sceneSounds={sceneSounds} />
     </div>
   )
 })
