@@ -256,6 +256,25 @@ export function CardEffectsWarmup() {
   )
 }
 
+// The front briefly shows twice during the spin. Wait for the last flip, then
+// spread the first paint of the two animated pseudo-elements per star over several frames.
+function stageTwinkles(face, turn) {
+  const stars = face.querySelectorAll('.tw')
+  for (const star of stars) star.hidden = true
+  let next = 0, frame
+  function tick() {
+    const done = turn.playState === 'finished' || turn.playState === 'idle'
+    if (done || (turn.currentTime >= 380 && !face.classList.contains('show-back'))) {
+      // If the tab skipped the animation, the settled card should already be complete.
+      const end = done ? stars.length : Math.min(next + 6, stars.length)
+      while (next < end) stars[next++].hidden = false
+    }
+    if (next < stars.length) frame = requestAnimationFrame(tick)
+  }
+  frame = requestAnimationFrame(tick)
+  return () => cancelAnimationFrame(frame)
+}
+
 /**
  * The reveal after a find: the card comes out of the click point spinning (golden back first), grows to the
  * middle of the screen with a burst of golden light, the stars on it start to twinkle; after a moment (or a
@@ -298,13 +317,14 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
       { transform: 'none', opacity: 1 },
     ], { duration: 1500, easing: 'cubic-bezier(.22,.72,.26,1)', fill: 'both' })
     const stopTurn = trackCardTurn(el, a, face.current)
+    const stopTwinkles = stageTwinkles(face.current, a)
     onShow()
     let holdTimer
     a.onfinish = () => {
       setPhase('hold')
       holdTimer = setTimeout(fly, 2600)
     }
-    return () => { clearTimeout(holdTimer); stopTurn(); a.cancel() }
+    return () => { clearTimeout(holdTimer); stopTurn(); stopTwinkles(); a.cancel() }
   }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fly = () => {
