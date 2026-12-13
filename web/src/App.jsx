@@ -1,11 +1,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { preload } from 'react-dom'
 import * as THREE from 'three'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import FinderScene from './FinderScene.jsx'
 import { params } from './sceneSetup.js'
+import { startRenderProbe } from './renderQuality.js'
 import { buildReport } from './debugReport.js'
 import { toggleFullscreen, useFrameLayout } from './frameLayout.js'
 import WindowSnow, { snowEnabled } from './windowSnow.jsx'
@@ -14,7 +15,7 @@ import TreeLights from './treeLights.jsx'
 import FireplaceFire, { fireEnabled } from './fireplaceFire.jsx'
 import RewardCard from './rewardCard.jsx'
 import FoundFx from './foundFx.jsx'
-import Intro from './intro.jsx'
+import Intro, { introEnabled } from './intro.jsx'
 import BullfinchPicture from './BullfinchPicture.jsx'
 import CottagePicture from './CottagePicture.jsx'
 import BookcaseSurprises from './BookcaseSurprises.jsx'
@@ -45,6 +46,13 @@ const TONE_MAPPINGS = {
   neutral: THREE.NeutralToneMapping,
   aces: THREE.ACESFilmicToneMapping,
   none: THREE.NoToneMapping,
+}
+
+// Mount outside Suspense so the probe can run while the room is loading.
+function RenderQualityProbe({ onLimit }) {
+  const gl = useThree(state => state.gl)
+  useEffect(() => startRenderProbe(gl.getContext(), onLimit), [gl, onLimit])
+  return null
 }
 
 export default function App() {
@@ -237,7 +245,8 @@ export default function App() {
 
   const BG = 'bg_room_bullfinch.webp'
   const frame = useFrameLayout(16 / 9, params.maxBottomCrop)
-  const maxDpr = Math.min(2, params.renderWidth / Math.max(1, frame.vw))
+  const [renderWidth, setRenderWidth] = useState(params.renderWidth)
+  const maxDpr = Math.min(2, renderWidth / Math.max(1, frame.vw))
   const total = ready?.targets.length ?? 1
   totalRef.current = total
   const allFound = !!ready && total > 0 && found.length >= total
@@ -294,6 +303,8 @@ export default function App() {
             gl.toneMappingExposure = params.exposure
           }}
         >
+          {introEnabled && !ready && !Number.isFinite(params.renderWidth) &&
+            <RenderQualityProbe onLimit={setRenderWidth} />}
           <Suspense fallback={null}>
             <FinderScene sceneSounds={sceneSounds} onReady={onReady} onFound={onFound}
               onPaintedPress={pressBooks} onContact={feedback ? contact : undefined}
