@@ -16,13 +16,9 @@
 @keyframes hearth-warmth { 0%, 62% { opacity: .21; } 45%, 100% { opacity: 1; } 75% { opacity: .7; } }
 
 .pairs-bulb {
-  position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
-  opacity: .32; background: radial-gradient(circle, #ffffe3 0 4%, currentColor 10%, transparent 64%);
+  position: absolute; aspect-ratio: 1; translate: -50% -50%;
+  opacity: .32; background: url('./pairs-lights.webp') 0 50% / 800% 100% no-repeat;
   animation: pairs-twinkle 4.8s ease-in-out infinite;
-}
-.pairs-bulb::after {
-  content: ''; position: absolute; inset: 32%; background: #ffffe5;
-  clip-path: polygon(50% 0,56% 42%,100% 50%,56% 58%,50% 100%,44% 58%,0 50%,44% 42%);
 }
 @keyframes pairs-twinkle {
   0%, 80%, 100% { opacity: .12; transform: scale(.66); }

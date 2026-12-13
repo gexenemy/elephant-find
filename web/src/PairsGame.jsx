@@ -5,6 +5,7 @@ import { coverMiss, deal, turn } from './pairs.js'
 import './pairs.css'
 
 const ids = Object.keys(CARDS)
+const THUMB_WIDTH = 320
 const NEXT_TURN_MS = 500
 const MISS_MS = 1150
 const CELEBRATION_MS = 3000 // let the last flip, sparkles and the cat's cheer finish
@@ -27,11 +28,38 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
   const [round, setRound] = useState(() => initial ?? deal(ids))
   const { deck, open, matched, moves } = round
   const won = matched.length === ids.length
+  // Keep the open card in focus on resume, otherwise skip completed pairs.
+  const focusIndex = entry === 'keyboard'
+    ? initial?.open[0] ?? deck.findIndex(id => !initial?.matched.includes(id))
+    : -1
   const missed = open.length === 2
   const [unlockedMiss, setUnlockedMiss] = useState(null)
   const canSkipMiss = missed && unlockedMiss === open
   const chime = useRef()
   const cat = useRef(null)
+  const firstTile = useRef(null)
+  const [largeFaces, setLargeFaces] = useState(false)
+
+  // After the hunt both files are cached. With srcSet the browser can still
+  // decode the full illustration halfway through a 98px flip. All tiles are
+  // the same size, so measure one in device pixels and choose a single source.
+  useEffect(() => {
+    let density
+    const update = () => setLargeFaces(density.matches)
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      if (!contentRect.width) return
+      // Moving the window to another display can change DPR alone.
+      density?.removeEventListener('change', update)
+      density = matchMedia(`(resolution > ${THUMB_WIDTH / contentRect.width}dppx)`)
+      density.addEventListener('change', update)
+      update()
+    })
+    observer.observe(firstTile.current)
+    return () => {
+      observer.disconnect()
+      density?.removeEventListener('change', update)
+    }
+  }, [])
 
   useEffect(() => {
     sceneSounds.prepareTap()
@@ -111,18 +139,25 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
           {deck.map((id, i) => {
             const card = CARDS[id]
             const found = matched.includes(id)
+            // Restored matches join the final celebration without replaying their match effect.
+            const glint = found && (won || !initial?.matched.includes(id))
             const up = open.includes(i)
             const label = found ? card.title + ', пара найдена' : up ? card.title : 'Рубашкой вверх'
             return (
-              <button key={i} className={`pairs-tile${found ? ' is-matched' : up ? ' is-open' : ''}`}
-                style={{ '--i': i }} onClick={() => choose(i)} autoFocus={entry === 'keyboard' && i === (open[0] ?? 0)}
+              <button key={i} ref={i === 0 ? firstTile : null}
+                className={`pairs-tile${found ? ' is-matched' : up ? ' is-open' : ''}`}
+                style={{ '--i': i }} onClick={() => choose(i)} autoFocus={i === focusIndex}
+                onAnimationEnd={i === focusIndex ? event => {
+                  if (event.animationName === 'pairs-deal' && document.activeElement === document.body) {
+                    event.currentTarget.focus({ preventScroll: true })
+                  }
+                } : undefined}
                 aria-label={`Карта ${i + 1}. ${label}`} aria-disabled={found || up || (missed && !canSkipMiss)}>
                 <span className="pairs-flip">
                   <span className="pairs-back" />
-                  <img className="pairs-front" alt="" draggable={false} src={card.src}
-                    srcSet={`${card.thumb} 320w, ${card.src} 1051w`} sizes="(orientation: portrait) 22vw, 11vw" />
+                  <img className="pairs-front" alt="" draggable={false} src={largeFaces ? card.src : card.thumb} />
                 </span>
-                {found && <span className="pairs-glint" aria-hidden="true" />}
+                {glint && <span className="pairs-glint" aria-hidden="true" />}
               </button>
             )
           })}

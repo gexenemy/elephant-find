@@ -151,7 +151,9 @@ export default function App() {
   const [waitingCards, setWaitingCards] = useState([]) // IDs waiting for their elephant's animation
   const cardWait = waitingCards.length
   const [cardsToReveal, setCardsToReveal] = useState([])
-  const reveal = cardsToReveal[0]
+  const [viewCard, setViewCard] = useState(null) // id of the card opened from the drawer
+  // Keep the entire queue pending until the viewer closes, including the first card.
+  const reveal = viewCard ? null : cardsToReveal[0]
   const [cardMusic] = useState(createCardMusic)
   useEffect(() => {
     // Unlock the instrument on a gesture, before the elephant finishes its animation.
@@ -165,7 +167,6 @@ export default function App() {
   }, [cardMusic])
   const playCardReveal = useCallback(() => cardMusic.play('reveal'), [cardMusic])
   const finishCardReveal = useCallback(() => setCardsToReveal(queue => queue.slice(1)), [])
-  const [viewCard, setViewCard] = useState(null) // id of the card opened from the drawer
   const onFound = useCallback((t, at, showTime = 0) => {
     const id = t.userData.target_id
     showFoundStitch()
@@ -193,7 +194,7 @@ export default function App() {
   const { mode, setMode, tactile, hover, links } = useClickMode()
   const inspecting = !!viewCard || reward
   const inRoom = !!ready && started && !reveal && !inspecting
-  // The drawer can open mid-find. Keep drawing until every newly earned card has landed.
+  // Finish the elephant animations even if the viewer opened mid-find.
   const holdRoom = !!ready && started && inspecting && !cardWait && !reveal && !params.bloom
   useEffect(() => {
     if (inRoom && !cardWait) return links?.life.listen()
@@ -377,7 +378,7 @@ export default function App() {
         )}
       </div>
       {!found.length && <CardEffectsWarmup />}
-      {ready && <div inert={reward} style={{ display: 'contents' }}>
+      {ready && <div inert={reward || !!reveal} style={{ display: 'contents' }}>
         <FoundPanel found={found} total={total} last={lastFound}
           pendingIds={[...waitingCards, ...cardsToReveal.map(card => card.id)]}
           onOpenCard={setViewCard} pinned={!!viewCard} />

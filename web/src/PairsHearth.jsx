@@ -6,9 +6,8 @@ import './pairsHearth.css'
 
 // Coordinates in the 1672 × 941 painting, following the two loops of wire.
 const bulbs = [
-  [252, 27, 8, '#ffd053'], [155, 51, 6, '#ff8b38'], [91, 30, 11, '#ffd65e'],
-  [38, 118, 6, '#ff5943'], [101, 124, 11, '#ffe079'], [64, 202, 6, '#7ce6a0'],
-  [71, 262, 9, '#ffd359'], [0, 231, 9, '#ffa232'],
+  [252, 27, 8], [155, 51, 6], [91, 30, 11], [38, 118, 6],
+  [101, 124, 11], [64, 202, 6], [71, 262, 9], [0, 231, 9],
 ]
 const steady = new URLSearchParams(location.search).get('lights') === 'steady'
 const crackle = 'pairs-fire.mp3'
@@ -32,7 +31,9 @@ function tongue(ctx, time, x, y, width, height, phase, paint) {
 }
 
 function paintFire(canvas) {
-  const ctx = canvas.getContext('2d')
+  // Prefer software rasterization for this small clipped strip. Cold GPU
+  // setup for the moving gradients can block the whole deal on first entry.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   // Only this narrow strip of the hearth needs to change. Draw in artwork pixels.
   ctx.setTransform(1.5, 0, 0, 1.5, -1524 * 1.5, 0)
   const log = new Path2D('M1548 252 L1593 220 L1672 308 V28 H1548 Z')
@@ -134,10 +135,11 @@ export default memo(function PairsHearth({ catRef, sceneSounds }) {
   return (
     <div className="pairs-hearth">
       {fireEnabled && <Fire sceneSounds={sceneSounds} />}
-      {!steady && bulbs.map(([x, y, r, color], i) => (
+      {!steady && bulbs.map(([x, y, r], i) => (
         <i key={i} className="pairs-bulb" style={{
           left: x / 1672 * 100 + '%', top: y / 941 * 100 + '%',
-          width: r * 12 / 1672 * 100 + '%', color, animationDelay: (i * .53 - 5) + 's',
+          width: r * 12 / 1672 * 100 + '%', animationDelay: (i * .53 - 5) + 's',
+          backgroundPositionX: i / (bulbs.length - 1) * 100 + '%',
         }} />
       ))}
       <PairsCat ref={catRef} sceneSounds={sceneSounds} />

@@ -3,6 +3,9 @@ import { preload } from 'react-dom'
 import { trackCardTurn } from './cardTurn.js'
 import PairsGame from './PairsGame.jsx'
 import hearth from './pairs-hearth.webp'
+import back from './pairs-back.webp'
+import cat from './pairs-cat.webp'
+import lights from './pairs-lights.webp'
 
 /**
  * The room and the matching game each unlock a New Year postcard.
@@ -142,7 +145,9 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
     return <PairsGame initial={saved} entry={entry} sceneSounds={sceneSounds} onExit={exitPairs} />
   }
 
-  preload(hearth, { as: 'image', fetchPriority: 'low' })
+  for (const src of [hearth, back, cat, lights]) {
+    preload(src, { as: 'image', fetchPriority: 'low' })
+  }
   return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={event => {
     onPlayPairs()
     setEntry(event.detail === 0 ? 'keyboard' : 'pointer')
@@ -152,6 +157,7 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
 function Greeting({ total, onClose, saved, unlocked, onPairs }) {
   const card = useRef(null)
   const tilt = useRef(null)
+  const playButton = useRef(null)
   const [second, setSecond] = useState(unlocked && !saved)
   const returning = !!saved
   const resume = saved && (saved.moves > 0 || saved.open.length > 0)
@@ -221,13 +227,17 @@ function Greeting({ total, onClose, saved, unlocked, onPairs }) {
           </div>
         </div>
       </div>
-      <div className="reward-actions">
+      <div className="reward-actions" onAnimationEnd={event => {
+        if (event.target === event.currentTarget && document.activeElement === document.body) {
+          playButton.current.focus({ preventScroll: true })
+        }
+      }}>
         <button onClick={onClose}>В комнату</button>
         {!second && <button onClick={() => window.location.reload()}>Искать заново</button>}
         {unlocked && <button onClick={() => setSecond(!second)}>
           {second ? 'Первая открытка' : 'Вторая открытка'}
         </button>}
-        <button className="primary reward-pairs" autoFocus onClick={onPairs}>
+        <button className="primary reward-pairs" ref={playButton} autoFocus={returning} onClick={onPairs}>
           <svg width="23" height="21" viewBox="0 0 26 24" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
             <path d="M8 20 2 6l9-4 1 3" />
