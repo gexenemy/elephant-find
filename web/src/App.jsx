@@ -20,7 +20,8 @@ import CottagePicture from './CottagePicture.jsx'
 import BookcaseSurprises from './BookcaseSurprises.jsx'
 import FoundPanel from './foundPanel.jsx'
 import './fontTest.js' // test: one font for all live text (?font=off = original fonts, Shift+F = next)
-import { showFoundStitch } from './mittenCursor.js'
+import { pressMitten, roomPointer, showFoundStitch } from './mittenCursor.js'
+import ClickComparison, { compareClicks, useClickMode } from './ClickComparison.jsx'
 import { CARDS, CardEffectsWarmup, CardReveal, CardViewer } from './cards.jsx'
 import { createSceneSounds } from './sceneSounds.js'
 import { createCardMusic } from './cardMusic.js'
@@ -82,7 +83,6 @@ export default function App() {
   const [track, setTrack] = useState(0)
   const background = useRef(null)
   const books = useRef(null)
-  const pressBooks = useCallback(event => books.current?.press(event), [])
   useEffect(() => { music.current.volume = MUSIC_VOLUME }, [])
   useEffect(() => {
     const audio = music.current
@@ -172,6 +172,38 @@ export default function App() {
   // reward: the greeting card once every elephant is found (rewardCard.jsx); ?reward=1 previews it
   const [reward, setReward] = useState(false)
   const [started, setStarted] = useState(false) // start screen passed (intro.jsx)
+  const { mode, setMode, tactile, hover, links } = useClickMode()
+  const inRoom = !!ready && started && !reveal && !viewCard && !reward
+  useEffect(() => {
+    if (inRoom && !cardWait) return links?.life.listen()
+  }, [links, inRoom, cardWait])
+  const feedback = tactile && inRoom
+  const bookAt = useCallback((x, y) => books.current?.rowAt(x, y)?.row, [])
+  useEffect(() => {
+    if (feedback) sceneSounds.prepareTap()
+  }, [feedback, sceneSounds])
+
+  // Fiber handles a mesh on the canvas container before React bubbles the
+  // same native event to the stage. Only unclaimed presses reach the painting.
+  const handled = useRef(new WeakSet())
+  const contact = useCallback((event, kind) => {
+    if (!feedback || event.button !== 0 || handled.current.has(event)) return
+    handled.current.add(event)
+    if (kind !== 'miss') sceneSounds.playTap(kind !== 'hit')
+    pressMitten(event, kind)
+  }, [feedback, sceneSounds])
+  const pressBooks = useCallback(event => {
+    const response = books.current?.press(event)
+    contact(event, response ?? 'miss')
+  }, [contact])
+  function pressStage(e) {
+    const event = e.nativeEvent
+    if (!roomPointer(event) || handled.current.has(event)) return
+    // The painted buttons still activate on click (including keyboard input).
+    const button = event.target.closest('[data-room-object]')
+    if (button) contact(event, button.getAttribute('aria-disabled') === 'true' ? 'repeat' : 'hit')
+    else pressBooks(event)
+  }
   const [rewardSeen, setRewardSeen] = useState(false)
   const closeReward = useCallback(() => { setReward(false); setRewardSeen(true) }, [])
 
@@ -236,22 +268,24 @@ export default function App() {
       <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
       {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
       <div className="backdrop" style={{ backgroundImage: `url(${BG})` }} />
-      <div className="stage" style={{ width: frame.vw, height: frame.vh }}>
+      <div className="stage" style={{ width: frame.vw, height: frame.vh }}
+        data-tactile={feedback ? '' : undefined} onPointerDown={feedback ? pressStage : undefined}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
           <img ref={background} className="bg" src={BG} alt="" draggable={false} />
           {ready && started && !reveal && !viewCard && !reward &&
-            <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} />}
+            <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} links={links} />}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
-          {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started} />}
+          {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started} links={links} />}
           {ready && started && !reveal && !viewCard && !reward && <WindowFrost frame={frame} />}
           {/* live multicoloured garland on the tree (painted bulbs removed from the bg by tools/garland_off.py) */}
-          <TreeLights frame={frame} />
+          <TreeLights frame={frame} links={links} />
           {/* live fire (on by default, ?fire=0 = off) in the painted fireplace - swaying flame, rising tongues, sparks, breathing light */}
-          {fireEnabled && <FireplaceFire sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started} />}
+          {fireEnabled && <FireplaceFire sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started}
+            onRoast={links ? () => { links.fireAt = performance.now() / 1000 } : undefined} />}
           {showRef && <img className="ref" src="/__ref/renders/hybrid_composite_wide.png" alt="" />}
         </div>
         <Canvas
-          onPointerMissed={pressBooks}
+          onPointerMissed={feedback ? undefined : pressBooks}
           shadows={params.shadows && 'percentage'} // soft PCF shadows on the painting
           dpr={[Math.min(1, maxDpr), maxDpr]}
           gl={{ alpha: true }} // transparent canvas over the painted room
@@ -261,7 +295,9 @@ export default function App() {
           }}
         >
           <Suspense fallback={null}>
-            <FinderScene sceneSounds={sceneSounds} onReady={onReady} onFound={onFound} onPaintedPress={pressBooks} frame={frame} />
+            <FinderScene sceneSounds={sceneSounds} onReady={onReady} onFound={onFound}
+              onPaintedPress={pressBooks} onContact={feedback ? contact : undefined}
+              inRoom={inRoom} hoverEnabled={hover} links={links} bookAt={bookAt} frame={frame} />
           </Suspense>
           {params.bloom && (
             <EffectComposer multisampling={4} ref={(c) => (window.__composer = c)}>
@@ -276,8 +312,8 @@ export default function App() {
             </EffectComposer>
           )}
         </Canvas>
-        <BullfinchPicture sceneSounds={sceneSounds} frame={frame} background={background} active={!!ready && started} />
-        {ready && started && <CottagePicture sceneSounds={sceneSounds} frame={frame} />}
+        <BullfinchPicture sceneSounds={sceneSounds} frame={frame} background={background} active={!!ready && started} links={links} />
+        {ready && started && <CottagePicture sceneSounds={sceneSounds} frame={frame} links={links} />}
         {!ready && <div className="loading">Загрузка сцены…</div>}
         {ready && (
           <div className="hud hud-plaque" title={`Найдено слонов: ${found.length} из ${total}`}>
@@ -294,6 +330,8 @@ export default function App() {
         {rewardSeen && !reward && (
           <button className="reward-again" onClick={() => setReward(true)}>🎁 Открытка</button>
         )}
+        {compareClicks && started && !reveal && !viewCard && !reward &&
+          <ClickComparison mode={mode} onSelect={setMode} />}
         <div className="game-controls">
           <button onClick={toggleMusic} aria-label="Фоновая музыка"
             aria-pressed={!musicMuted} title={musicAction}>

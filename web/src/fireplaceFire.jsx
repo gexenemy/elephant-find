@@ -16,7 +16,7 @@ export const fireEnabled = new URLSearchParams(window.location.search).get('fire
 const ROAST_BOX = { x0: 1230, y0: 352, x1: 1630, y1: 672 }
 const FLAME_HIT = { x0: 1225, y0: 402, x1: 1427, y1: 602 }
 
-export default function FireplaceFire({ sceneSounds, frame, interactive }) {
+export default function FireplaceFire({ sceneSounds, frame, interactive, onRoast }) {
   useEffect(() => () => sceneSounds.stop('marshmallow-sizzle.mp3'), [sceneSounds])
   const glowRef = useRef(null)
   const fireRef = useRef(null)
@@ -62,6 +62,7 @@ export default function FireplaceFire({ sceneSounds, frame, interactive }) {
   function startRoast() {
     if (roasting) return
     setRoasting(true)
+    onRoast?.()
     // The quiet lead-in matches the skewer approaching the painted fire.
     sceneSounds.play('marshmallow-sizzle.mp3')
   }
@@ -78,7 +79,7 @@ export default function FireplaceFire({ sceneSounds, frame, interactive }) {
           <span className="hearth-crust" />
         </div>
       </div>
-      {interactive && <button type="button" className="hearth-hit" aria-label="Поджарить маршмеллоу"
+      {interactive && <button data-room-object="" type="button" className="hearth-hit" aria-label="Поджарить маршмеллоу" aria-disabled={roasting}
         style={{ ...rect(FLAME_HIT), pointerEvents: 'auto' }} onClick={startRoast} />}
     </>
   )

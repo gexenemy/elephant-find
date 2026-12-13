@@ -62,7 +62,7 @@ function leg(ctx, hip, front, phase, far) {
   ctx.stroke()
 }
 
-function drawFox(ctx, x, y, stride, scale, tuck, alert) {
+function drawFox(ctx, x, y, stride, scale, tuck, alert, blink = 0) {
   const p = foxArtwork()
   ctx.translate(x, y)
   ctx.scale(scale, scale * (1 - 0.1 * tuck))
@@ -100,7 +100,7 @@ function drawFox(ctx, x, y, stride, scale, tuck, alert) {
   ctx.ellipse(-19.7, -1.65, 1.15, 0.8, 0.12, 0, Math.PI * 2)
   ctx.fill()
   ctx.beginPath()
-  ctx.ellipse(-13.55, -4.45, 0.82, 0.96, -0.3, 0, Math.PI * 2)
+  ctx.ellipse(-13.55, -4.45, 0.82 + 0.32 * blink, 0.96 - 0.75 * blink, -0.3, 0, Math.PI * 2)
   ctx.fill()
 }
 
@@ -108,6 +108,19 @@ const clamp = x => Math.max(0, Math.min(1, x))
 const ease = x => { x = clamp(x); return x * x * (3 - 2 * x) }
 const seam = 1899
 const potCenter = 1743
+
+// Just the nose and front paws come out between two books. Running across
+// the shelf to the plant is still reserved for the player's click.
+export function peekFromBooks(ctx, t) {
+  const edge = 1864
+  const peek = ease(t / 0.56) * (1 - ease((t - 1.73) / 0.48))
+  const sniff = Math.sin(17 * t) * Math.sin(Math.PI * clamp((t - 0.58) / 0.85))
+  const blink = Math.sin(Math.PI * clamp((t - 1.28) / 0.18)) ** 2
+  ctx.beginPath()
+  ctx.rect(edge - 40, 420, 40, 54)
+  ctx.clip()
+  drawFox(ctx, edge + 30 - 29 * peek - sniff, 451 - 3 * peek, 0.6, 1.28, 0, peek + sniff, blink)
+}
 
 function draw(ctx, t, state, background, reduced) {
   if (t <= 0 || t >= (reduced ? 1.48 : 3.12)) return

@@ -443,7 +443,7 @@ html.mc-on, html.mc-on * { cursor: none !important; }
 .mc.mc-hidden { opacity: 0; }
 .mc-pose, .mc-heat { position: absolute; inset: 0; pointer-events: none; }
 .mc-pose {
-  transform-origin: var(--mc-pivot);
+  transform-origin: var(--mc-x) var(--mc-y);
   transform: perspective(165px) rotate(0deg) rotateY(0deg) rotateX(0deg);
   transition: transform 230ms cubic-bezier(.23, 1, .32, 1);
 }
@@ -490,5 +490,39 @@ html.mc-on, html.mc-on * { cursor: none !important; }
   mask-image: radial-gradient(ellipse 20% 20% at 48% 48%, #000 32%, transparent 98%); }
 /* Keep the brightness filter off the animated group when the mitten crosses the viewport edge. */
 .mc-thread > .mc-f { filter: brightness(1.95) saturate(.78); }
+/* The glints travel with the hotspot, independent of the mitten's tilt. */
+.mc-tip {
+  display: none; position: absolute; left: var(--mc-x); top: var(--mc-y);
+  width: 24px; height: 24px; margin: -12px;
+  background: radial-gradient(circle, #fff2bfbf, #ffbd495c 4px, transparent 8px);
+}
+.mc-aim .mc-tip { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .mc-pose { transition: transform 230ms cubic-bezier(.23, 1, .32, 1), rotate 150ms ease-out; }
+  .mc-aim .mc-pose { rotate: -7deg; }
+}
 .mc-fx { position: fixed; top: 0; left: 0; z-index: 9999; pointer-events: none; }
+.click-comparison {
+  position: absolute; z-index: 35; bottom: 12px; left: 12px;
+  display: flex; padding: 3px; gap: 2px; border: 1px solid #b67a36;
+  border-radius: 12px; background: #32140df5; box-shadow: 0 2px 6px #16060066;
+}
+.click-comparison button {
+  display: flex; align-items: center; gap: 6px; padding: 6px 9px;
+  border: none; border-radius: 8px; background: transparent; color: #ffe2ab;
+  font: 600 13px/1.2 system-ui, sans-serif; cursor: pointer;
+}
+.click-comparison kbd { border: 1px solid currentColor; border-radius: 4px; padding: 1px 4px; font: inherit; }
+.click-comparison button:hover { background: #692f13; }
+.click-comparison button[aria-pressed=true] { background: linear-gradient(#ffe399, #eba34e); color: #481805; }
+.viewport:has(.fpanel.open) .click-comparison { visibility: hidden; }
+#root .click-comparison button:focus-visible { outline: 2px solid #fff9d8; }
+@media (max-width: 1340px) {
+  .click-comparison button { padding: 6px; gap: 4px; font-size: 12px; }
+}
+@media (max-width: 1140px) {
+  .click-comparison { left: 4px; bottom: 4px; display: grid; grid-template-columns: auto auto; }
+  .click-comparison button { padding: 5px; font-size: 11px; }
+  .click-comparison kbd { display: none; }
+}
 .intro-webtech { position: absolute; z-index: 1; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: clamp(88px, 13vw, 170px); height: auto; pointer-events: none; }

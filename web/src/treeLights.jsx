@@ -81,11 +81,24 @@ function glowSprite(c, size = 128) {
  * Brightness of bulb i at time t (seconds of performance.now()) without the random sparkles: the same waves the
  * canvas draws. Used by the glass ornament (ornament.js) so the bulbs reflected in it blink in step with the garland.
  */
-export function bulbLevel(i, t) {
+function baseLevel(i, t) {
   if (MODE === 'steady') return 1
   if (MODE === 'flash') return 0.82 + 0.06 * Math.sin(t * 1.3 + i * 1.7)
   const w = 0.5 + 0.5 * Math.cos(2 * Math.PI * (t / 3.2 - i / 7))
   return MODE === 'chase' ? 0.15 + 0.85 * w * w : 0.32 + 0.68 * w * w
+}
+
+// Two soft crests travel away from the clicked decoration along the wire.
+function wave(i, t, links) {
+  if (!links || MODE === 'steady') return 0
+  const u = (t - links.waveAt - Math.abs(i - links.bulb) * 0.032) / 0.42
+  return u > 0 && u < 1 ? Math.sin(Math.PI * u) ** 2 : 0
+}
+
+const lift = (level, crest) => level + Math.max(0, 1.16 - level) * crest
+
+export function bulbLevel(i, t, links) {
+  return lift(baseLevel(i, t), wave(i, t, links))
 }
 
 /** Brightness of bulb i at time t (0.15 … ~1.6; above 1 = flash). */
@@ -96,14 +109,7 @@ function makeIntensity(n) {
     if ((MODE === 'mix' || MODE === 'flash') && (i + 3) % flashEvery === 0) flashers.set(i, { next: Math.random() * 3, t0: -10 })
   }
   return (i, t) => {
-    let I
-    if (MODE === 'steady') return 1
-    if (MODE === 'flash') I = 0.82 + 0.06 * Math.sin(t * 1.3 + i * 1.7) // gentle breathing
-    else {
-      // waves running down the wire: wavelength 7 bulbs, one wave per 3.2 s
-      const w = 0.5 + 0.5 * Math.cos(2 * Math.PI * (t / 3.2 - i / 7))
-      I = MODE === 'chase' ? 0.15 + 0.85 * w * w : 0.32 + 0.68 * w * w
-    }
+    let I = baseLevel(i, t)
     const f = flashers.get(i)
     if (f) {
       if (t >= f.next) { f.t0 = t; f.next = t + 1.2 + Math.random() * 3.2 }
@@ -117,7 +123,7 @@ function makeIntensity(n) {
   }
 }
 
-export default function TreeLights({ frame }) {
+export default function TreeLights({ frame, links }) {
   const glowRef = useRef(null)
   const coreRef = useRef(null)
 
@@ -160,7 +166,8 @@ export default function TreeLights({ frame }) {
         const [bx, by] = BULBS[i]
         const ci = i % PALETTE.length
         const col = PALETTE[ci]
-        const I = reduce ? 1 : intensity(i, t)
+        const crest = reduce ? 0 : wave(i, t, links)
+        const I = reduce ? 1 : lift(intensity(i, t), crest)
         const x = (bx - BOX.x0) * k
         const y = (by - BOX.y0) * k
         // wide soft spill on the needles ("otbleski")
@@ -171,6 +178,10 @@ export default function TreeLights({ frame }) {
         const rg = GLOW_R * k * (0.75 + 0.35 * Math.min(I, 1.6))
         g.globalAlpha = Math.min(1, 1.0 * I)
         g.drawImage(sprites[ci], x - rg, y - rg, rg * 2, rg * 2)
+        if (crest) {
+          g.globalAlpha = 0.55 * crest
+          g.drawImage(sprites[5], x - rg, y - rg, rg * 2, rg * 2)
+        }
         // the bulb itself: dark coloured glass when dim, white-hot centre when bright
         const r = CORE_R * k
         const lit = Math.min(I, 1)
@@ -189,7 +200,7 @@ export default function TreeLights({ frame }) {
     }
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
-  }, [w, h, s])
+  }, [w, h, s, links])
 
   const style = { position: 'absolute', left, top, width: w, height: h, pointerEvents: 'none' }
   return (

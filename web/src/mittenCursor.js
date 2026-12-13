@@ -1,13 +1,12 @@
 /**
- * The mitten stays still on click. Its embroidered snowflake catches the light,
- * and a small flash and sparks mark the point where its tip touched the scene.
+ * The tip twinkles over an interactive object. A click leaves gold sparks where
+ * the mitten touched the room, with a brighter burst when the decor responds.
  * The system cursor is hidden only on devices with a fine pointer (mouse); touch screens keep the usual behaviour.
  * ?cursor=0 - the ordinary cursor. Debug: window.__mittenCursor.
  */
 const q = new URLSearchParams(window.location.search)
 const FINE = window.matchMedia?.('(pointer: fine)').matches ?? true
 const ENABLED = q.get('cursor') !== '0' && FINE
-const REDUCE = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // frame box in CSS px and the tip (hotspot) inside it: the frames are 149×181, tip at 15.4 % / 14.1 %
 const BOX_W = 48
@@ -20,12 +19,40 @@ const rnd = (a, b) => a + Math.random() * (b - a)
 
 let mitten
 let restoreSnowflake
+let press
+let aim
+
+export function aimMitten(active) {
+  aim?.(active)
+}
+
+// Only the room waits for the game's hit test. Controls, the
+// intro and the found-cards panel retain the original cursor treatment.
+export function roomPointer(e) {
+  return e.target.closest?.('[data-room-object], canvas') && e.target.closest('.stage[data-tactile]')
+}
+
+export function pressMitten(e, kind) {
+  if (e.pointerType !== 'touch') press?.(e.clientX, e.clientY, kind)
+}
 
 export function showFoundStitch() {
   if (!mitten) return
   clearTimeout(restoreSnowflake)
   mitten.classList.add('mc-found')
   restoreSnowflake = setTimeout(() => mitten.classList.remove('mc-found'), 1000)
+}
+
+function star(ctx, x, y, s, a, col) {
+  ctx.globalAlpha = Math.max(0, Math.min(1, a))
+  ctx.fillStyle = col
+  ctx.beginPath()
+  ctx.moveTo(x, y - s)
+  ctx.quadraticCurveTo(x, y, x + s, y)
+  ctx.quadraticCurveTo(x, y, x, y + s)
+  ctx.quadraticCurveTo(x, y, x - s, y)
+  ctx.quadraticCurveTo(x, y, x, y - s)
+  ctx.fill()
 }
 
 function setup() {
@@ -36,7 +63,8 @@ function setup() {
   el.className = 'mc mc-hidden'
   el.style.width = `${BOX_W}px`
   el.style.height = `${BOX_H}px`
-  el.style.setProperty('--mc-pivot', `${HOT_X}px ${HOT_Y}px`)
+  el.style.setProperty('--mc-x', `${HOT_X}px`)
+  el.style.setProperty('--mc-y', `${HOT_Y}px`)
   // Only the fabric casts the shadow. The animated embroidery stays outside its filter.
   const fabric = '<img class="mc-f mc-mitten" src="ui/cursor/cursor_mitten_1.webp" alt="" draggable="false">'
   const stitch = '<img class="mc-f mc-found-stitch" src="ui/cursor/cursor_elephant_stitch.webp" alt="" draggable="false">'
@@ -47,11 +75,42 @@ function setup() {
       ${stitch}
       <span class="mc-heat"><span class="mc-f mc-copper">${knit}</span></span>
       <span class="mc-f mc-thread">${knit}</span>
-    </span>`
+    </span>
+    <canvas class="mc-tip" width="48" height="48" aria-hidden="true"></canvas>`
   document.body.appendChild(el)
   mitten = el
   const thread = el.querySelector('.mc-thread')
-  let stitchGlint
+  const pose = el.querySelector('.mc-pose')
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let reduce = motion.matches
+  let stitchGlint, squeeze
+
+  // One tiny surface follows the cursor. Avoid creating three animated
+  // compositor layers on the first hover. No trail or timer after leaving.
+  const tip = el.querySelector('.mc-tip').getContext('2d', { willReadFrequently: true })
+  tip.setTransform(2, 0, 0, 2, 24, 24)
+  let tipFrame = 0, tipStart = 0
+  function ember(x, y, u, color) {
+    const k = Math.sin(Math.PI * Math.min(1, u / 0.78))
+    star(tip, x, y + 2 - 7 * u, 1 + 1.8 * k, k * k, color)
+  }
+  function shimmer(now) {
+    const t = Math.max(0, now - tipStart)
+    const pulse = reduce ? 0.72 : 0.5 + 0.5 * Math.sin(t * 0.0056 + 0.4)
+    tip.clearRect(-12, -12, 24, 24)
+    star(tip, 0, 0, 2.6 + 1.65 * pulse, 0.55 + 0.45 * pulse, '#fffbe3')
+    if (reduce) return
+    ember(4.5, -3.5, (t / 1230 + 0.07) % 1, '#ffe797')
+    ember(-6.5, 2.5, (t / 1410 + 0.6) % 1, '#ffce63')
+    tipFrame = requestAnimationFrame(shimmer)
+  }
+  aim = active => {
+    el.classList.toggle('mc-aim', active)
+    cancelAnimationFrame(tipFrame)
+    if (!active) return
+    tipStart = performance.now()
+    shimmer(tipStart)
+  }
 
   const cv = document.createElement('canvas')
   cv.className = 'mc-fx'
@@ -61,6 +120,14 @@ function setup() {
   const ctx = cv.getContext('2d', { willReadFrequently: true })
   const S = { x: -100, y: -100, parts: [], flashes: [], raf: 0 }
   window.__mittenCursor = S
+  motion.addEventListener('change', event => {
+    reduce = event.matches
+    if (el.classList.contains('mc-aim')) aim(true)
+    if (!reduce) return
+    squeeze?.cancel()
+    // The pending effects frame clears any sparks already on the canvas.
+    S.parts.length = 0
+  })
 
   // Allow for travel under drag and gravity plus the outer glow. Overlapping
   // clicks share one surface so their light still adds up in the same pixels.
@@ -113,32 +180,68 @@ function setup() {
   document.documentElement.addEventListener('mouseleave', hide)
   window.addEventListener('blur', hide)
 
+  // The original nine sparks for the background and controls. A responding
+  // object gets a denser fan and a wider pool of light at the same point.
+  const burst = (x, y, hit) => {
+    // Distant successive taps shouldn't allocate a screen-sized canvas.
+    if (S.raf && (x < right - 240 || x > left + 240 || y < bottom - 240 || y > top + 240)) {
+      cancelAnimationFrame(S.raf)
+      S.raf = 0
+      S.parts.length = S.flashes.length = 0
+    }
+    fitBurst(x, y)
+    if (S.flashes.length >= 4) S.flashes.shift()
+    const rot = rnd(0, Math.PI)
+    S.flashes.push({ x, y, t: 0, rot, hit })
+    if (!reduce) {
+      const count = hit ? 15 : 9
+      const step = 2 * Math.PI / count
+      for (let i = 0; i < count; i++) {
+        const a = hit ? rot + step * (i + rnd(-0.3, 0.3)) : rnd(0, Math.PI * 2)
+        const sp = hit ? rnd(70, 155) : rnd(40, 110)
+        S.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 60,
+          life: rnd(0.35, 0.65), age: hit ? 0.012 : 0, s: hit ? rnd(2.2, 3.6) : rnd(1.6, 2.8),
+          c: GOLD[i % GOLD.length], tw: rnd(10, 18), drag: 4 })
+      }
+      if (S.parts.length > 36) S.parts.splice(0, S.parts.length - 36)
+    }
+    kick()
+  }
+
   // The stitch stays on the mitten; the flash stays where the click happened.
   const onDown = (e) => {
     if (e.pointerType === 'touch' || e.button > 0) return
     place(e.clientX, e.clientY)
-    fitBurst(S.x, S.y)
+    if (roomPointer(e) || e.target.closest?.('.click-comparison')) return
     stitchGlint?.cancel()
     stitchGlint = thread.animate([{ opacity: 0 }, { opacity: .96, offset: .32 }, { opacity: 0 }],
       { duration: 250, easing: 'ease-out' })
-    S.flashes.push({ x: S.x, y: S.y, t: 0, rot: rnd(0, Math.PI) })
-    if (!REDUCE) {
-      for (let i = 0; i < 9; i++) {
-        const a = rnd(0, Math.PI * 2), sp = rnd(40, 110)
-        S.parts.push({ x: S.x, y: S.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 60, life: rnd(0.35, 0.65), age: 0, s: rnd(1.6, 2.8), c: GOLD[i % GOLD.length], tw: rnd(10, 18), drag: 4 })
-      }
-    }
-    kick()
+    burst(S.x, S.y, false)
   }
   window.addEventListener('pointerdown', onDown, true)
 
-  // ---- effects canvas: runs only while something is alive ----
-  const star = (x, y, s, a, col) => {
-    ctx.globalAlpha = Math.max(0, Math.min(1, a)); ctx.fillStyle = col
-    ctx.beginPath()
-    ctx.moveTo(x, y - s); ctx.quadraticCurveTo(x, y, x + s, y); ctx.quadraticCurveTo(x, y, x, y + s)
-    ctx.quadraticCurveTo(x, y, x - s, y); ctx.quadraticCurveTo(x, y, x, y - s); ctx.fill()
+  press = (x, y, kind) => {
+    const miss = kind === 'miss'
+    // Scale around the tip independently of the hearth's perspective and tilt.
+    squeeze?.cancel()
+    if (!reduce) {
+      squeeze = pose.animate([
+        { scale: '1', easing: 'ease-out' },
+        { scale: miss ? '0.97' : '0.91', offset: 0.24, easing: 'cubic-bezier(.2,.8,.25,1)' },
+        { scale: miss ? '1' : '1.013', offset: 0.72, easing: 'ease-in-out' },
+        { scale: '1' },
+      ], { duration: miss ? 115 : 178 })
+    }
+    stitchGlint?.cancel()
+    if (!miss) {
+      stitchGlint = thread.animate([{ opacity: 0.65 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }],
+        { duration: 165, easing: 'ease-out' })
+    }
+    // Finds have their own pollen and outline. Keep busy repeats quiet.
+    if (miss || kind === 'hit') burst(x, y, !miss)
   }
+
+  // ---- effects canvas: runs only while something is alive ----
   const glow = (x, y, r, a) => {
     if (a <= 0.003) return
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
@@ -162,7 +265,15 @@ function setup() {
     S.flashes = S.flashes.filter((f) => (f.t += dt) < 0.45)
     for (const f of S.flashes) {
       const u = f.t / 0.45
+      if (reduce) {
+        glow(f.x, f.y, f.hit ? 12 : 7, (f.hit ? 0.84 : 0.55) * (1 - u) ** 3)
+        continue
+      }
       const k = Math.min(1, f.t / 0.05) * (1 - u) ** 2
+      if (f.hit) {
+        glow(f.x, f.y, 22 + 12 * u, 0.75 * (1 - u) ** 3)
+        star(ctx, f.x, f.y, 7 + 3 * u, 0.95 * (1 - u) ** 3, '#fff8d7')
+      }
       glow(f.x, f.y, 6, 0.85 * k)
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot + f.t * 1.2)
       for (let i = 0; i < 8; i++) {
@@ -186,7 +297,7 @@ function setup() {
       const tw = 0.6 + 0.4 * Math.sin(p.age * p.tw + p.s * 3)
       const s = p.s * (1 - 0.5 * u) * (0.8 + 0.2 * tw)
       glow(p.x, p.y, s * 3.2, 0.35 * a)
-      star(p.x, p.y, s * 1.6, a * tw, p.c)
+      star(ctx, p.x, p.y, s * 1.6, a * tw, p.c)
     }
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'

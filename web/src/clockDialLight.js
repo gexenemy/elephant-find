@@ -79,22 +79,16 @@ export function setupClockDialLight(scene) {
     }
   }
 
-  function playIfHit(object, sceneSounds) {
-    for (let part = object; part; part = part.parent) {
-      if (part !== root) continue
-      if (!uniforms.dialLit.value) {
-        reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        started = performance.now()
-        uniforms.dialLit.value = 1
-        // Reduced motion starts at the settling click on the original timeline.
-        sceneSounds.play(3, { offset: reduced ? SETTLE_AT - 0.06 : 0 })
-      }
-      return true
-    }
-    return false
+  function play(sceneSounds) {
+    if (uniforms.dialLit.value) return
+    reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    started = performance.now()
+    uniforms.dialLit.value = 1
+    // Reduced motion starts at the settling click on the original timeline.
+    sceneSounds.play(3, { offset: reduced ? SETTLE_AT - 0.06 : 0 })
   }
 
-  const effect = { playIfHit, update }
+  const effect = { root, play, update }
   effects.set(root, effect)
   return effect
 }

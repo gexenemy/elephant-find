@@ -120,8 +120,29 @@ async function readSoundPack(pack, signal, load) {
   }
 }
 
+// A felt-covered knuckle tapping a wooden toy. A very short brush of noise
+// gives the attack, then the two resonances fall away before the toy speaks.
+function makeTap(ctx) {
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.084), ctx.sampleRate)
+  const samples = buffer.getChannelData(0)
+  let noise = 0, seed = 41
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / ctx.sampleRate
+    seed = Math.imul(1664525, seed) + 1013904223 >>> 0
+    noise += 0.28 * (seed / 2147483648 - 1 - noise)
+    const thump = Math.sin(2 * Math.PI * (360 * t + 0.83 * (1 - Math.exp(-260 * t))))
+    const tick = Math.sin(2 * Math.PI * 1060 * t)
+    const attack = 1 - Math.exp(-2800 * t)
+    samples[i] = attack * (0.105 * thump * Math.exp(-82 * t) +
+      0.052 * tick * Math.exp(-132 * t) + 0.16 * noise * Math.exp(-232 * t))
+  }
+  return buffer
+}
+
 export function createSceneSounds() {
   let context, controller
+  let tap, lastTap = -Infinity, tapIndex = 0
+  const tapRates = [1, 1.074, 0.96, 1.035]
   let warming = false
   const buffers = new Map()
   const voices = new Map()
@@ -142,6 +163,28 @@ export function createSceneSounds() {
   function unlock() {
     const ctx = getContext()
     if (ctx && ctx.state !== 'running') return ctx.resume().catch(() => {})
+  }
+
+  function prepareTap() {
+    const ctx = getContext()
+    if (ctx) tap ??= makeTap(ctx)
+  }
+
+  function playTap(soft) {
+    // At most two overlapping taps. Never enqueue late taps on tab resume.
+    if (!tap || document.hidden || context.state !== 'running' || context.currentTime - lastTap < 0.05) return
+    lastTap = context.currentTime
+    const source = context.createBufferSource()
+    const gain = context.createGain()
+    source.buffer = tap
+    source.playbackRate.value = tapRates[tapIndex++ % tapRates.length] * (soft ? 0.92 : 1)
+    gain.gain.value = soft ? 0.44 : 1
+    source.connect(gain).connect(context.destination)
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+    }
+    source.start()
   }
 
   async function recording(id, signal, priority) {
@@ -285,10 +328,12 @@ export function createSceneSounds() {
     controller = null
     warming = false
     for (const id of voices.keys()) stop(id)
+    tap = null
+    lastTap = -Infinity
     buffers.clear()
     context?.close().catch(() => {})
     context = undefined
   }
 
-  return { prepare, unlock, play, playClip, stop, dispose }
+  return { prepare, unlock, play, playClip, stop, dispose, prepareTap, playTap }
 }

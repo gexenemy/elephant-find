@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { prepareSleighMotion } from './sleighMotion.js'
 import { BOX, PANES, windowGlassLayout } from './windowGlass.js'
 
@@ -22,6 +22,94 @@ export const snowEnabled = q.get('snow') !== '0'
 const COUNT = Math.max(0, Number(q.get('snowN') ?? 85))
 
 const rnd = (a, b) => a + Math.random() * (b - a)
+
+// Rasterize the two gradients once on tiny software canvases. Drawing them
+// directly under the window clip can stall the first frame of the streak.
+function prepareStar() {
+  function part(width, height, x, y) {
+    const canvas = document.createElement('canvas')
+    canvas.width = width * 2
+    canvas.height = height * 2
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    ctx.scale(2, 2)
+    ctx.translate(x, y)
+    return ctx
+  }
+
+  const tail = part(39, 5, 38, 2.5)
+  const streak = tail.createLinearGradient(-37, 0, 0, 0)
+  streak.addColorStop(0, 'rgba(152,210,255,0)')
+  streak.addColorStop(1, '#ebfaff')
+  tail.fillStyle = streak
+  tail.beginPath()
+  tail.moveTo(-37, 0)
+  tail.lineTo(0, -1.25)
+  tail.lineTo(0, 1.25)
+  tail.fill()
+
+  const head = part(18, 18, 9, 9)
+  const halo = head.createRadialGradient(0, 0, 0, 0, 0, 8)
+  halo.addColorStop(0, '#fffde2')
+  halo.addColorStop(0.2, '#fffccd')
+  halo.addColorStop(1, 'rgba(175,223,255,0)')
+  head.fillStyle = halo
+  head.fillRect(-8, -8, 16, 16)
+  return { tail: tail.canvas, head: head.canvas }
+}
+
+// A single silver streak passes behind the sash, below the moon. Work in the
+// painting's coordinates so both ends stay on the glass at any aspect ratio.
+let star
+function drawStar(ctx, k, age) {
+  star ??= prepareStar()
+  const u = age / 1.32
+  const x = 52 + 133 * u
+  const y = 116 + 102 * u
+  const tail = Math.min(1, u * 5)
+  ctx.save()
+  ctx.scale(k, k)
+  ctx.translate(x - BOX.x0, y - BOX.y0)
+  ctx.rotate(Math.atan2(102, 133))
+  ctx.globalAlpha = Math.min(1, u * 6, (1 - u) * 4) * 0.9
+  // Stretch the tail away from the head without distorting the round halo.
+  ctx.drawImage(star.tail, -38 * tail, -2.5, 39 * tail, 5)
+  ctx.drawImage(star.head, -9, -9, 18, 18)
+  ctx.restore()
+}
+
+// Alternate paws on the actual panes, starting just above the sleeping cat.
+const steps = [
+  [65, 442, -0.21], [89, 408, 0.38], [79, 373, 0.2],
+  [133, 328, 0.58], [155, 296, 0.15], [139, 262, -0.28],
+]
+let paw
+function drawPaws(ctx, k, age) {
+  if (!paw) {
+    paw = new Path2D('M-9 5 Q-8 2 -5 0 C-3 -5 3 -5 5 0 Q11 5 8 8 C5 11 2 7 0 8 C-3 8 -10 12 -9 5Z')
+    for (const [x, y, angle] of [[-9, -4, -0.5], [-3.4, -9, -0.2], [3.4, -9, 0.2], [9, -4, 0.5]]) {
+      paw.moveTo(x + 2.65 * Math.cos(angle), y + 2.65 * Math.sin(angle))
+      paw.ellipse(x, y, 2.65, 3.8, angle, 0, Math.PI * 2)
+    }
+  }
+  for (let i = 0; i < steps.length; i++) {
+    const t = age - i * 0.28
+    if (t <= 0 || t >= 1.65) continue
+    const [x, y, angle] = steps[i]
+    const opacity = Math.min(1, t / 0.13) * Math.min(1, (1.65 - t) / 0.9)
+    ctx.save()
+    ctx.translate((x - BOX.x0) * k, (y - BOX.y0) * k)
+    ctx.rotate(angle)
+    ctx.scale(k, k)
+    ctx.lineWidth = 1.15
+    ctx.globalAlpha = 0.64 * opacity
+    ctx.fillStyle = '#b7e5ff'
+    ctx.fill(paw)
+    ctx.strokeStyle = '#f0faff'
+    ctx.globalAlpha = 0.93 * opacity
+    ctx.stroke(paw)
+    ctx.restore()
+  }
+}
 
 function drawSleigh(ctx, image, drawMovingTeam, progress, k, reduce) {
   // Start and finish fully behind the jambs. The arc crests just left of the moon.
@@ -60,7 +148,7 @@ function newFlake(atTop) {
   }
 }
 
-export default function WindowSnow({ sceneSounds, frame, interactive }) {
+export default function WindowSnow({ sceneSounds, frame, interactive, links }) {
   useEffect(() => () => sceneSounds.stop('santa-flight.mp3'), [sceneSounds])
   const ref = useRef(null)
   const flakes = useRef(null)
@@ -68,6 +156,12 @@ export default function WindowSnow({ sceneSounds, frame, interactive }) {
   const sleigh = useRef(null)
   const drawMovingTeam = useRef(null)
   const flightStart = useRef(null)
+  const starStart = useRef(null)
+  useLayoutEffect(() => links?.life.register('star', () => {
+    if (flightStart.current !== null) return
+    starStart.current = performance.now()
+    return () => { starStart.current = null }
+  }), [links])
 
   function launch() {
     if (flightStart.current !== null || !sleigh.current?.naturalWidth) return
@@ -103,6 +197,11 @@ export default function WindowSnow({ sceneSounds, frame, interactive }) {
       ctx.clearRect(0, 0, cv.width, cv.height)
       ctx.save()
       ctx.clip(clip)
+      if (starStart.current !== null) {
+        const age = (now - starStart.current) / 1000
+        if (age >= 1.32) starStart.current = null
+        else if (age > 0) drawStar(ctx, k, age)
+      }
       if (flightStart.current !== null) {
         const progress = (now - flightStart.current) / (1000 * FLIGHT_SECONDS)
         if (progress >= 1) flightStart.current = null
@@ -143,6 +242,10 @@ export default function WindowSnow({ sceneSounds, frame, interactive }) {
           ctx.stroke()
         }
       }
+      if (links && !reduce) {
+        const age = t - links.catAt - 0.42
+        if (age > 0 && age < 3.1) drawPaws(ctx, k, age)
+      }
       ctx.restore()
       raf = requestAnimationFrame(draw)
     }
@@ -150,11 +253,11 @@ export default function WindowSnow({ sceneSounds, frame, interactive }) {
     return () => {
       cancelAnimationFrame(raf)
     }
-  }, [w, h, s])
+  }, [w, h, s, links])
 
   return <>
     <img ref={sleigh} hidden alt="" src="ui/santa-sleigh.webp" />
-    {interactive && <button aria-label="Позвать Санту" onClick={launch} style={{
+    {interactive && <button data-room-object="" aria-label="Позвать Санту" onClick={launch} style={{
       position: 'absolute', zIndex: 1, pointerEvents: 'auto', cursor: 'pointer',
       background: 'transparent', border: 0, padding: 0, borderRadius: '50%',
       left: offX + (MOON[0] - MOON_HIT) * s, top: offY + (MOON[1] - MOON_HIT) * s,

@@ -139,13 +139,13 @@ export function setupOrnaments(scene, gl, camera) {
   })
 
   const c = new THREE.Vector3()
-  const update = () => {
+  const update = (links) => {
     const t = performance.now() / 1000 // the garland canvas runs on the same clock (requestAnimationFrame time)
     for (const it of items) {
       c.copy(it.local)
       it.root.localToWorld(c) // follows a swinging ball (the glints stay on the camera side, they do not spin with it)
       for (const g of it.glints) {
-        const I = bulbLevel(g.i, t)
+        const I = bulbLevel(g.i, t, links)
         g.sp.position.copy(c).addScaledVector(g.n, it.R * 1.01)
         g.sp.material.opacity = Math.min(1, (0.1 + 0.9 * I) * (0.45 + 0.55 * g.k) * it.strength)
         g.sp.scale.setScalar(g.size * (0.75 + 0.35 * Math.min(I, 1.4)))

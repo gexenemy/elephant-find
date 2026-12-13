@@ -35,6 +35,57 @@ function getGlowTexture() {
 const rnd = (a, b) => a + Math.random() * (b - a)
 const ease = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
 
+// Three lights scatter from the right-hand leaves as the book fox slips behind the pot.
+// Borrow the idle sprites only. The plant's own swarm can start at any time.
+function scatter(it, age) {
+  const { c, R, flies } = it
+  for (let i = 0; i < Math.min(3, flies.length); i++) {
+    const sp = flies[i].sp
+    const u = (age - i * 0.095) / 1.28
+    sp.visible = u > 0 && u < 1
+    if (!sp.visible) continue
+    const out = Math.sin(Math.PI * u) ** 0.8
+    const x = 0.48 + (0.95 - i * 0.96) * out
+    const y = -0.15 + out * (0.68 + i * 0.32) + 0.09 * Math.sin(u * 11 + i)
+    sp.position.set(c[0] + R * x, c[2] + R * y, -c[1] + R * 0.65)
+    sp.material.opacity = ease(u * 6) * ease((1 - u) * 4) * (0.84 + 0.16 * Math.cos(u * 14 + i))
+    sp.scale.setScalar(SIZE * 1.3)
+  }
+}
+
+// One independent light can cross the room even while the other flies are circling.
+// Keep the path in the plant's local space and end at the actual 3D wick.
+function lightWick(it, candle) {
+  const t = candle?.t
+  if (!(t > 0.46 && t < 2.08)) {
+    if (it.guide) it.guide.sp.visible = false
+    return
+  }
+  if (!it.guide) {
+    const original = it.flies[0].sp
+    const sp = new THREE.Sprite(original.material.clone())
+    sp.name = it.root.name + '_WickLight'
+    sp.raycast = original.raycast
+    sp.renderOrder = original.renderOrder
+    sp.visible = false
+    it.root.add(sp)
+    it.guide = { sp, from: new THREE.Vector3(it.c[0], it.c[2], -it.c[1]), to: new THREE.Vector3() }
+  }
+  const { sp, from, to } = it.guide
+  if (!sp.visible) {
+    it.root.worldToLocal(candle.root.localToWorld(to.copy(candle.wick)))
+  }
+  const u = ease((t - 0.46) / 1.39)
+  const arc = Math.sin(Math.PI * u)
+  sp.position.lerpVectors(from, to, u)
+  sp.position.x += 0.46 * arc
+  sp.position.y += (0.38 + 0.06 * Math.sin(4 * Math.PI * u)) * arc
+  // Perspective makes the nearby candle more than twice as large as the shelf.
+  sp.scale.setScalar(0.26 * (1 - 0.59 * u))
+  sp.material.opacity = ease((t - 0.46) / 0.22) * ease((2.08 - t) / 0.23) * (0.9 + 0.1 * Math.sin(t * 20))
+  sp.visible = true
+}
+
 export function setupFireflies(scene) {
   const items = new Map()
   scene.traverse((root) => {
@@ -93,9 +144,23 @@ export function setupFireflies(scene) {
     return [x, y, z]
   }
 
-  const update = (dt) => {
+  const update = (dt, links) => {
     for (const it of items.values()) {
-      if (it.t === Infinity) continue
+      if (links?.candle || it.guide?.sp.visible) lightWick(it, links?.candle)
+      if (links?.candle?.t >= 2.08) links.candle = null
+      const age = Number.isFinite(links?.foxAt) ? performance.now() / 1000 - links.foxAt - 2.35 : -1
+      if (age >= 0 && (age > 1.48 || it.t !== Infinity)) links.foxAt = -Infinity
+      if (it.t === Infinity) {
+        if (age >= 0 && age <= 1.48) {
+          scatter(it, age)
+          it.scattering = true
+        } else if (it.scattering) {
+          for (const f of it.flies) f.sp.visible = false
+          it.scattering = false
+        }
+        continue
+      }
+      it.scattering = false
       it.t += dt
       const T = it.t - it.delay
       if (T > it.life + 0.5) {

@@ -93,9 +93,22 @@ export function setupCandleBlow(scene) {
     return 1.15 - 0.15 * ease((t - 2.45) / 0.15)
   }
 
-  const update = (dt) => {
+  const update = (dt, fish) => {
     for (const it of items.values()) {
-      if (it.t === Infinity) continue
+      if (it.t === Infinity) {
+        // FishFlop lands facing opposite ways at frames 32 and 64 (30 fps).
+        // The small tail-only reply has no impact. A blown-out wick ignores both gusts.
+        if (fish?.isRunning() && it.flame) {
+          const second = fish.time >= 64 / 30
+          const age = fish.time - (second ? 64 : 32) / 30
+          if (age > 0 && age < 0.6) {
+            const air = Math.sin(2 * Math.PI * age / 0.6) * (1 - age / 0.6) ** 2
+            it.flame.rotation.z += (second ? -1 : 1) * 0.96 * air
+            it.flame.scale.y *= 1 + 0.45 * Math.abs(air)
+          }
+        }
+        continue
+      }
       it.t += dt
       const t = it.t
       if (t >= LIFE) {

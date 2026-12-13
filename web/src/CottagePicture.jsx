@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { quietPainting } from './roomLife.js'
 
 // Coordinates in the visible 287 × 105 portion of the painting.
 const width = 287, height = 105
@@ -27,9 +28,32 @@ function drawSmoke(ctx, time) {
   }
 }
 
-export default function CottagePicture({ sceneSounds, frame }) {
+// A passer-by briefly interrupts the lamplight, behind the painted window bars.
+function passWindow(ctx, t) {
+  ctx.scale(2, 2)
+  ctx.clip(panes)
+  const lit = Math.min(1, t / 0.56, (3 - t) / 0.88)
+  const u = Math.max(0, Math.min(1, (t - 0.48) / 1.86))
+  ctx.fillStyle = '#ffdb81'
+  ctx.globalAlpha = 0.52 * lit
+  ctx.fillRect(84, 70, 16, 16)
+  const x = 80 + 24 * u
+  const y = 76.5 + 0.48 * Math.cos(6 * Math.PI * u)
+  ctx.globalAlpha = 0.72 * lit
+  ctx.fillStyle = '#613320'
+  ctx.beginPath()
+  ctx.ellipse(x, y, 2.18, 2.6, -0.15, 0, 2 * Math.PI)
+  ctx.moveTo(x + 4.3, y + 7)
+  ctx.ellipse(x, y + 7, 4.3, 5.2, 0, 0, 2 * Math.PI)
+  ctx.fill()
+}
+
+export default function CottagePicture({ sceneSounds, frame, links }) {
   const overlay = useRef(null)
   const raf = useRef(0)
+  useLayoutEffect(() => links?.life.register('cottage', () => {
+    if (!raf.current) return quietPainting(overlay.current, 3, passWindow)
+  }), [links])
   useEffect(() => {
     return () => {
       sceneSounds.stop('cottage-crackle.wav')
@@ -60,7 +84,7 @@ export default function CottagePicture({ sceneSounds, frame }) {
     }
     raf.current = requestAnimationFrame(tick)
   }
-  return <button aria-label="Оживить домик над камином" onClick={play} style={{
+  return <button data-room-object="" aria-label="Оживить домик над камином" onClick={play} style={{
     position: 'absolute', background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
     left: (frame.fw - 1917 * scale) / 2 + 1180 * scale - frame.ox,
     top: (frame.fh - 1080 * scale) / 2 - frame.oy,

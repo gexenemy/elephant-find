@@ -47,6 +47,7 @@ export function setupLanternFlare(scene) {
     if (root.userData.__lanternItem) { items.set(root, root.userData.__lanternItem); return }
     const parts = flicker.filter((f) => isUnder(f.obj, root))
     const flame = parts.find((f) => f.kind === 'flame')?.obj
+    const glow = parts.find((f) => f.kind === 'glow')?.obj
     const body = flame?.parent ?? root
     const ws = new THREE.Vector3()
     root.getWorldScale(ws)
@@ -64,7 +65,7 @@ export function setupLanternFlare(scene) {
       root.add(sp)
       embers.push({ sp, t0: Infinity, life: 1, from: new THREE.Vector3(), vx: 0, vz: 0, rise: 0, size: 0, ph: 0 })
     }
-    const it = { root, parts, flame, body, unit, embers, t: Infinity, knock: 0, lean: 0, leanV: 0 }
+    const it = { root, parts, flame, body, unit, embers, glow, glowSize: glow?.scale.x, t: Infinity, knock: 0, lean: 0, leanV: 0 }
     Object.defineProperty(root.userData, '__lanternItem', { value: it, enumerable: false, configurable: true })
     items.set(root, it)
   })
@@ -103,10 +104,29 @@ export function setupLanternFlare(scene) {
   // flare of the candle over time: 0 -> 1 -> 0
   const flareK = (t) => ease(t / 0.25) * (1 - ease((t - 1.3) / 1.3))
 
-  const update = (dt) => {
+  const update = (dt, links) => {
     const step = Math.min(dt, 0.05) * (window.__lanternSlow ?? 1) // debug: slow motion
+    // The draught reaches the mantel as the marshmallow approaches the fire.
+    // The lantern's own click always takes precedence, with its full rock and embers.
+    const age = Number.isFinite(links?.fireAt) ? performance.now() / 1000 - links.fireAt : Infinity
     for (const it of items.values()) {
-      if (it.t === Infinity) continue
+      if (it.glow && it.glow.scale.x !== it.glowSize) it.glow.scale.setScalar(it.glowSize)
+      if (it.t === Infinity) {
+        if (age > 0.38 && age < 2.2) {
+          const heat = ease((age - 0.38) / 0.55) * ease((2.2 - age) / 1.27)
+          for (const f of it.parts) {
+            if (f.kind === 'flame') {
+              f.obj.rotation.z -= heat * 0.28
+              f.obj.scale.y *= 1 + heat * 0.55
+            } else if (f.kind === 'light') f.obj.intensity *= 1 + heat * 0.8
+            else if (f.kind === 'glow') {
+              f.obj.scale.setScalar(it.glowSize * (1 + 1.65 * heat))
+              f.obj.material.opacity *= 1 + 1.25 * heat
+            } else if (f.kind === 'glass') f.obj.material.emissiveIntensity *= 1 + heat * 1.3
+          }
+        }
+        continue
+      }
       it.t += step
       const t = it.t
       while (it.knock < KNOCKS.length && t >= KNOCKS[it.knock][0]) puff(it, KNOCKS[it.knock++][1])

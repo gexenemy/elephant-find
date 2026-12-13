@@ -72,14 +72,15 @@ function ease(t) {
 function drawBird(ctx, parts, turn, flap) {
   ctx.drawImage(parts.base, 0, 0)
   drawPart(ctx, parts.feathers, 40, 23, flap)
-  drawPart(ctx, parts.face, 46, 20, -0.24 * turn, 1 - 0.15 * turn)
+  drawPart(ctx, parts.face, 46, 20, -0.24 * turn, 1 - 0.15 * Math.min(turn, 1))
 }
 
-export default function BullfinchPicture({ sceneSounds, frame, background, active }) {
+export default function BullfinchPicture({ sceneSounds, frame, background, active, links }) {
   useEffect(() => () => sceneSounds.stop('bullfinch.wav'), [sceneSounds])
   const output = useRef(null)
   const parts = useRef(null)
   const raf = useRef(0)
+  const watching = useRef(0)
   // Prepare the crop when the painting loads, before the intro gives control to the player.
   // Use the same canvas and composite for the resting pose and every moving frame.
   // Switching between the scaled room image and a scaled crop changes pixel sampling.
@@ -98,9 +99,42 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
       raf.current = 0
     }
   }, [background])
+
+  // Follow the escaping flame above the print. Use its animation time, including slow motion.
+  useLayoutEffect(() => {
+    if (!links) return
+    links.watchFlame = lantern => {
+      if (!lantern || !parts.current || raf.current || watching.current) return
+      const ctx = output.current.getContext('2d')
+      function glance() {
+        const t = lantern.t
+        if (t >= 3.18) {
+          drawBird(ctx, parts.current, 0, 0)
+          watching.current = 0
+          return
+        }
+        const look = ease((t - 0.4) / 0.32) * (1 - ease((t - 2.7) / 0.48))
+        const follow = Math.sin(2 * Math.PI * ease(t - 1.5))
+        const wing = Math.sin(Math.PI * ease((t - 2.48) / 0.48)) ** 2
+        drawBird(ctx, parts.current, look * (1.45 - 0.5 * follow), 0.21 * wing)
+        watching.current = requestAnimationFrame(glance)
+      }
+      watching.current = requestAnimationFrame(glance)
+    }
+    return () => {
+      links.watchFlame = null
+      if (!watching.current) return
+      cancelAnimationFrame(watching.current)
+      watching.current = 0
+      if (output.current && parts.current) drawBird(output.current.getContext('2d'), parts.current, 0, 0)
+    }
+  }, [links])
+
   const scale = Math.max(frame.fw / 1917, frame.fh / 1080) // .bg uses object-fit: cover
   const play = () => {
     if (raf.current || !parts.current) return
+    cancelAnimationFrame(watching.current)
+    watching.current = 0
     sceneSounds.play('bullfinch.wav')
     const ctx = output.current.getContext('2d')
     const start = performance.now()
@@ -118,7 +152,7 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
     }
     raf.current = requestAnimationFrame(tick)
   }
-  return <button hidden={!active} disabled={!active} aria-label="Оживить снегиря" onClick={play} style={{
+  return <button data-room-object="" hidden={!active} disabled={!active} aria-label="Оживить снегиря" onClick={play} style={{
     position: 'absolute', background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
     left: (frame.fw - 1917 * scale) / 2 + 876 * scale - frame.ox,
     top: (frame.fh - 1080 * scale) / 2 + 164 * scale - frame.oy,
