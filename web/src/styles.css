@@ -409,10 +409,11 @@ html, body { overflow: hidden; }
 @keyframes tw-pulse { 0%, 100% { opacity: .15; transform: scale(.75); } 50% { opacity: .95; transform: scale(1.08); } }
 @keyframes tw-rays { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0deg); } 50% { opacity: 1; transform: scale(1.15) rotate(12deg); } }
 @keyframes tw-flake { 0%, 100% { opacity: .1; transform: scale(.8); } 50% { opacity: .8; transform: scale(1.12); } }
-/* light burst behind the card while it is revealed */
-.card-rays { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax; pointer-events: none;
+/* The old 150vmax square faded to zero at 42% of its half-diagonal (~44.55vmax).
+   Crop the transparent edges and scale both mask stops by 150/90 to keep the same radii. */
+.card-rays { position: absolute; left: 50%; top: 50%; width: 90vmax; height: 90vmax; margin: -45vmax 0 0 -45vmax; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(255,215,120,.16) 0 6deg, transparent 6deg 18deg);
-  -webkit-mask: radial-gradient(circle, #000 0 8%, transparent 42%); mask: radial-gradient(circle, #000 0 8%, transparent 42%);
+  -webkit-mask: radial-gradient(circle, #000 0 13.333333%, transparent 70%); mask: radial-gradient(circle, #000 0 13.333333%, transparent 70%);
   animation: card-rays-in 1.2s ease .5s both, card-rays-spin 24s linear infinite; }
 .card-reveal::before, .card-preview::before { content: ''; position: absolute; left: 50%; top: 50%; width: 80vmin; height: 80vmin; margin: -40vmin 0 0 -40vmin; border-radius: 50%;
   background: radial-gradient(circle, rgba(255,214,120,.55), rgba(255,180,60,.15) 45%, transparent 70%); animation: card-rays-in 1s ease .6s both; pointer-events: none; }
