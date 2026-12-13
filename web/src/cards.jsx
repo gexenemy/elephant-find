@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { trackCardTurn } from './cardTurn.js'
 
 /**
  * Elephant cards (export/ui/cards/card_NN.webp + _thumb): shown when the elephant is found, then kept in its
@@ -255,25 +256,6 @@ export function CardEffectsWarmup() {
   )
 }
 
-// shows the side of the card that faces the player (backface-visibility is unreliable in the app's browser)
-function useFaceSwitch(wrap, face, on) {
-  useEffect(() => {
-    if (!on) return
-    let raf = 0
-    const tick = () => {
-      if (wrap.current && face.current) {
-        const m = getComputedStyle(wrap.current).transform
-        let front = true
-        if (m.startsWith('matrix3d(')) front = parseFloat(m.slice(9).split(',')[10]) >= 0
-        face.current.classList.toggle('show-back', !front)
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [wrap, face, on])
-}
-
 /**
  * The reveal after a find: the card comes out of the click point spinning (golden back first), grows to the
  * middle of the screen with a burst of golden light, the stars on it start to twinkle; after a moment (or a
@@ -288,7 +270,6 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
   const [ready, setReady] = useState(false)
   const [phase, setPhase] = useState('in') // in -> hold -> fly
   const flying = useRef(false)
-  useFaceSwitch(wrap, face, ready)
 
   useEffect(() => {
     if (!image.current) return
@@ -316,13 +297,14 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
       { transform: 'translate(0, .5%) scale(.985) rotateY(-4deg) rotateZ(-.6deg)', offset: 0.86 },
       { transform: 'none', opacity: 1 },
     ], { duration: 1500, easing: 'cubic-bezier(.22,.72,.26,1)', fill: 'both' })
+    const stopTurn = trackCardTurn(el, a, face.current)
     onShow()
     let holdTimer
     a.onfinish = () => {
       setPhase('hold')
       holdTimer = setTimeout(fly, 2600)
     }
-    return () => { clearTimeout(holdTimer); a.cancel() }
+    return () => { clearTimeout(holdTimer); stopTurn(); a.cancel() }
   }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fly = () => {
@@ -336,7 +318,6 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
       if (!el) return onDone?.()
       const slot = document.querySelector(`.fslot[data-id="${id}"]`)?.getBoundingClientRect()
       const r = el.getBoundingClientRect()
-      const cur = getComputedStyle(el).transform
       let k = 0.12, dx = 0, dy = innerHeight * 0.5
       if (slot) {
         k = Math.min(slot.width / r.width, slot.height / r.height)
@@ -344,7 +325,7 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
         dy = slot.top + slot.height / 2 - (r.top + r.height / 2)
       }
       const a = el.animate([
-        { transform: cur === 'none' ? 'none' : cur, opacity: 1 },
+        { transform: 'none', opacity: 1 },
         { transform: `translate(${dx * 0.35}px, ${dy * 0.15 - 30}px) scale(${0.55 + k * 0.45}) rotateZ(-4deg)`, offset: 0.35 },
         { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotateZ(0deg)`, opacity: 1, offset: 0.92 },
         { transform: `translate(${dx}px, ${dy}px) scale(${k})`, opacity: 0 },

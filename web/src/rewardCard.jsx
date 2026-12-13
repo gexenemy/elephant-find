@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { preload } from 'react-dom'
+import { trackCardTurn } from './cardTurn.js'
 import PairsGame from './PairsGame.jsx'
 import hearth from './pairs-hearth.webp'
 
@@ -21,12 +22,19 @@ const plural = (n, one, few, many) => {
   return many
 }
 
-function useFx(ref, returning) {
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reducedMotion = () => motion.matches
+function subscribeMotion(update) {
+  motion.addEventListener('change', update)
+  return () => motion.removeEventListener('change', update)
+}
+
+function RewardEffects({ returning }) {
+  const ref = useRef(null)
   useEffect(() => {
     const cv = ref.current
     const ctx = cv.getContext('2d')
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     let W = 0, H = 0
     const resize = () => {
       W = cv.clientWidth; H = cv.clientHeight
@@ -35,10 +43,10 @@ function useFx(ref, returning) {
     resize()
     window.addEventListener('resize', resize)
     const rnd = (a, b) => a + Math.random() * (b - a)
-    const snow = Array.from({ length: reduce ? 0 : 90 }, () => ({
+    const snow = Array.from({ length: 90 }, () => ({
       x: Math.random(), y: Math.random(), r: rnd(0.8, 2.6), v: rnd(0.025, 0.07), sw: rnd(0.2, 0.6), ph: rnd(0, 6.3), a: rnd(0.35, 0.85),
     }))
-    const glitter = Array.from({ length: reduce ? 0 : 40 }, () => ({
+    const glitter = Array.from({ length: 40 }, () => ({
       x: Math.random(), y: Math.random(), v: rnd(0.015, 0.04), tw: rnd(1, 3), ph: rnd(0, 6.3), s: rnd(2, 5),
     }))
     let sparks = []
@@ -61,7 +69,7 @@ function useFx(ref, returning) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, W, H)
       // burst of golden sparkles from the edge of the card when it lands
-      if (!burst && t >= LAND && !reduce) {
+      if (!burst && t >= LAND) {
         burst = true
         const card = document.querySelector('.reward-card')?.getBoundingClientRect()
         const cx = card ? card.left + card.width / 2 : W / 2
@@ -107,7 +115,8 @@ function useFx(ref, returning) {
     }
     raf = requestAnimationFrame(draw)
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize) }
-  }, [ref, returning])
+  }, [returning])
+  return <canvas ref={ref} className="reward-fx" />
 }
 
 export default function RewardCard({ open, total, onClose, sceneSounds, onPlayPairs }) {
@@ -126,30 +135,18 @@ export default function RewardCard({ open, total, onClose, sceneSounds, onPlayPa
 }
 
 function Greeting({ total, onClose, saved, onPairs }) {
-  const fx = useRef(null)
+  const card = useRef(null)
   const tilt = useRef(null)
   const returning = !!saved
-  useFx(fx, returning)
+  const reduce = useSyncExternalStore(subscribeMotion, reducedMotion)
 
-  // Which side faces the player: decided from the card's live transform every frame (backface-visibility alone
-  // is not honoured by every renderer - the front was showing mirrored while the card spun).
-  useEffect(() => {
-    if (returning) return
-    let raf = 0
-    const tick = () => {
-      const card = document.querySelector('.reward-card')
-      if (card) {
-        const m = getComputedStyle(card).transform
-        let front = true
-        if (m.startsWith('matrix3d(')) front = parseFloat(m.slice(9).split(',')[10]) >= 0
-        card.querySelector('.reward-front').style.visibility = front ? 'visible' : 'hidden'
-        card.querySelector('.reward-back').style.visibility = front ? 'hidden' : 'visible'
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [returning])
+  useLayoutEffect(() => {
+    if (returning || reduce) return
+    // The glow (reward-breathe) continues indefinitely after the turn.
+    const el = card.current
+    const turn = el.getAnimations().find(a => a.animationName === 'reward-fly')
+    if (turn) return trackCardTurn(el, turn)
+  }, [returning, reduce])
 
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape' && !e.repeat) onClose() }
@@ -177,13 +174,13 @@ function Greeting({ total, onClose, saved, onPairs }) {
   return (
     <div className={returning ? 'reward reward-return' : 'reward'} role="dialog" aria-modal="true"
       aria-label="Новогодняя открытка" onPointerDown={(e) => e.stopPropagation()}>
-      <canvas ref={fx} className="reward-fx" />
+      {!reduce && <RewardEffects returning={returning} />}
       <div className="reward-title">
         <span>Ура! Все {total} {plural(total, 'слон найден', 'слона найдены', 'слонов найдены')}!</span>
       </div>
       <div className="reward-stage" onMouseMove={onMove} onMouseLeave={onLeave}>
         <div className="reward-tilt" ref={tilt}>
-          <div className="reward-card">
+          <div className="reward-card" ref={card}>
             <div className="reward-face reward-front">
               <img src="reward_card.jpg" alt="С Новым годом!" draggable={false} />
               <div className="reward-shine" />

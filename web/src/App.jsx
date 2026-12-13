@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { preload } from 'react-dom'
 import * as THREE from 'three'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import FinderScene from './FinderScene.jsx'
@@ -53,6 +53,14 @@ function RenderQualityProbe({ onLimit }) {
   const gl = useThree(state => state.gl)
   useEffect(() => startRenderProbe(gl.getContext(), onLimit), [gl, onLimit])
   return null
+}
+
+function roomEvents(store) {
+  // Hits and misses are settled on pointerdown. Skip repeat 3D picks while
+  // keeping native events available to the hover tracker and UI.
+  const manager = fiberEvents(store)
+  const { onPointerUp, onClick, onDoubleClick, ...handlers } = manager.handlers
+  return { ...manager, handlers }
 }
 
 export default function App() {
@@ -296,7 +304,9 @@ export default function App() {
             onRoast={links ? () => { links.fireAt = performance.now() / 1000 } : undefined} />}
           {showRef && <img className="ref" src="/__ref/renders/hybrid_composite_wide.png" alt="" />}
         </div>
+        {/* Fiber installs the manager once. Legacy and switchable modes need click for missed book presses. */}
         <Canvas
+          events={tactile && !compareClicks ? roomEvents : undefined}
           onPointerMissed={feedback ? undefined : pressBooks}
           shadows={params.shadows && 'percentage'} // soft PCF shadows on the painting
           dpr={[Math.min(1, maxDpr), maxDpr]}

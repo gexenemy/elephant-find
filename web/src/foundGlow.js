@@ -123,6 +123,8 @@ export function setupFoundGlow(scene, camera, gl) {
   const matrix = new THREE.Matrix4()
   const skinMatrix = new THREE.Matrix4()
   const frustum = new THREE.Frustum()
+  const tmpBounds = new THREE.Box3()
+  const poseBoxes = new WeakMap()
   let time = 0
 
   // the elephant itself: meshes named *_Body*; otherwise every mesh of the target except glass, glow, flame, thread
@@ -161,6 +163,26 @@ export function setupFoundGlow(scene, camera, gl) {
     }
   }
 
+  // Each skinned vertex is a weighted average of points inside the transformed boxes.
+  // Targets need projected corners, blockers need a world box shared by all regions this frame.
+  const expandSkinBounds = (mesh, out, project) => {
+    const { geometry, skeleton } = mesh
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    skeleton.bones.forEach((bone, i) => {
+      skinMatrix.multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse).multiply(bone.matrixWorld)
+        .multiply(skeleton.boneInverses[i]).multiply(mesh.bindMatrix)
+      if (project) projectCorners(geometry.boundingBox, skinMatrix, out)
+      else out.union(tmpBounds.copy(geometry.boundingBox).applyMatrix4(skinMatrix))
+    })
+  }
+
+  const poseBounds = (mesh) => {
+    if (!poseBoxes.has(mesh)) poseBoxes.set(mesh, new THREE.Box3())
+    const bounds = poseBoxes.get(mesh).makeEmpty()
+    expandSkinBounds(mesh, bounds, false)
+    return bounds.expandByScalar(1e-4)
+  }
+
   const prepareRegions = (w, h, latest) => {
     regions.length = 0
     for (const e of effects) {
@@ -170,20 +192,16 @@ export function setupFoundGlow(scene, camera, gl) {
         quad.material.uniforms.uBox.value.set(box.min.x * 0.5 + 0.5, box.min.y * 0.5 + 0.5, box.max.x * 0.5 + 0.5, box.max.y * 0.5 + 0.5)
       }
       // Keep the original sweep position. For cropping, also enclose every current bone pose.
-      // A skinned vertex is a weighted average of points inside these transformed boxes.
       for (const m of e.meshes) {
-        if (!m.isSkinnedMesh) continue
-        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
-        m.skeleton.bones.forEach((bone, i) => {
-          skinMatrix.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse).multiply(bone.matrixWorld)
-            .multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix)
-          projectCorners(m.geometry.boundingBox, skinMatrix, box)
-        })
+        if (m.isSkinnedMesh) expandSkinBounds(m, box, true)
       }
       const r = e.region
       r.min.set(Math.max(0, Math.floor((box.min.x + 1) * w / 2) - PAD), Math.max(0, Math.floor((box.min.y + 1) * h / 2) - PAD))
       r.max.set(Math.min(w, Math.ceil((box.max.x + 1) * w / 2) + PAD), Math.min(h, Math.ceil((box.max.y + 1) * h / 2) + PAD))
+      // Geometry behind the furthest point of the elephant cannot hide its silhouette.
+      r.farZ = Math.min(1, box.max.z + 1e-4)
       if (box.min.z < -1 || box.max.z > 1) {
+        r.farZ = 1
         r.min.set(0, 0)
         r.max.set(w, h)
       }
@@ -192,6 +210,7 @@ export function setupFoundGlow(scene, camera, gl) {
       for (let i = 0; i < regions.length;) {
         if (r.intersectsBox(regions[i])) {
           r.union(regions[i])
+          r.farZ = Math.max(r.farZ, regions[i].farZ)
           regions.splice(i, 1)
           i = 0
         } else i++
@@ -257,10 +276,17 @@ export function setupFoundGlow(scene, camera, gl) {
     drawMask(root, owner, w, h)
   }
 
+  const rigidIntersects = (o) => {
+    if (!frustum.intersectsObject(o)) return false
+    if (o.morphTargetInfluences || !o.geometry.boundingBox) return true
+    tmpBounds.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)
+    return frustum.intersectsBox(tmpBounds)
+  }
+
   const drawMask = (root, owner, w, h) => {
     // mask pass: swap materials, hide what must not block, draw, put everything back
     const saved = []
-    const blockers = []
+    const maskMeshes = []
     root.traverseVisible((o) => {
       if (o === quad) { saved.push([o, 'visible', true]); return }
       if (o.isPoints || o.isSprite || o.isLine) { saved.push([o, 'visible', true]); return }
@@ -268,7 +294,12 @@ export function setupFoundGlow(scene, camera, gl) {
       const e = owner?.get(o)
       const mat = o.material
       const m0 = Array.isArray(mat) ? mat[0] : mat
-      if (e) { saved.push([o, 'material', mat]); o.material = whiteFor(e, m0?.side ?? THREE.FrontSide); return }
+      if (e) {
+        saved.push([o, 'material', mat])
+        o.material = whiteFor(e, m0?.side ?? THREE.FrontSide)
+        maskMeshes.push([o, o.layers.mask, e.region, null])
+        return
+      }
       // invisible proxies of the painted furniture (occluder, shadow_catcher) always hide what is behind them
       const blocks = o.userData.hybrid_role ? !o.userData.hit_proxy : m0 && m0.visible !== false && m0.blending === THREE.NormalBlending && m0.opacity > 0.9 &&
         !(m0.alphaTest > 0) && !SKIP.test(`${o.name} ${m0.name}`) && !o.userData.glow && !o.userData.glass &&
@@ -277,7 +308,10 @@ export function setupFoundGlow(scene, camera, gl) {
       saved.push([o, 'material', mat])
       o.material = black(m0.side ?? THREE.FrontSide)
       // Setting layers on an off-region mesh keeps its children eligible. Posed skins can outgrow their rest sphere.
-      if (o.frustumCulled && !o.isSkinnedMesh && !o.isInstancedMesh) blockers.push([o, o.layers.mask])
+      if (owner && o.frustumCulled && !o.isInstancedMesh) {
+        const pose = o.isSkinnedMesh ? poseBounds(o) : null
+        maskMeshes.push([o, o.layers.mask, null, pose])
+      }
     })
     for (const [o, k] of saved) if (k === 'visible') o.visible = false
     const prevTarget = gl.getRenderTarget()
@@ -285,6 +319,8 @@ export function setupFoundGlow(scene, camera, gl) {
     const prevAlpha = gl.getClearAlpha()
     const prevShadows = gl.shadowMap.enabled
     const prevBg = root.background
+    const autoScene = root.matrixWorldAutoUpdate
+    const autoCamera = camera.matrixWorldAutoUpdate
     try {
       root.background = null
       gl.shadowMap.enabled = false
@@ -296,6 +332,8 @@ export function setupFoundGlow(scene, camera, gl) {
         gl.render(root, camera)
         return
       }
+      // update() already refreshed the scene and camera for this pose. Reuse them for every mask pass.
+      root.matrixWorldAutoUpdate = camera.matrixWorldAutoUpdate = false
       for (const r of regions) {
         // Clear a second border: the outermost composite pixels can sample past the current quad into last frame's mask.
         const x = Math.max(0, r.min.x - PAD), y = Math.max(0, r.min.y - PAD)
@@ -303,19 +341,25 @@ export function setupFoundGlow(scene, camera, gl) {
         rt.scissor.set(x, y, rw, rh)
         gl.setRenderTarget(rt)
         // Use the narrow frustum just for culling. The original projection keeps mask samples on the same pixel grid.
+        // Remap the clip depth interval [-1, farZ] to [-1, 1] for the WebGL frustum test.
         matrix.set(
           w / rw, 0, 0, (w - 2 * x - rw) / rw,
           0, h / rh, 0, (h - 2 * y - rh) / rh,
-          0, 0, 1, 0,
+          0, 0, 2 / (1 + r.farZ), (1 - r.farZ) / (1 + r.farZ),
           0, 0, 0, 1,
         ).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
         frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem)
-        for (const [o, layers] of blockers) o.layers.mask = frustum.intersectsObject(o) ? layers : 0
+        for (const [o, layers, region, pose] of maskMeshes) {
+          const draws = region ? r.intersectsBox(region) : pose ? frustum.intersectsBox(pose) : rigidIntersects(o)
+          o.layers.mask = draws ? layers : 0
+        }
         gl.clear(true, true, false)
         gl.render(root, camera)
       }
     } finally {
-      for (const [o, layers] of blockers) o.layers.mask = layers
+      root.matrixWorldAutoUpdate = autoScene
+      camera.matrixWorldAutoUpdate = autoCamera
+      for (const [o, layers] of maskMeshes) o.layers.mask = layers
       gl.setRenderTarget(prevTarget)
       gl.setClearColor(clear, prevAlpha)
       gl.shadowMap.enabled = prevShadows
