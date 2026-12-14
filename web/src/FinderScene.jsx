@@ -37,6 +37,16 @@ const GOLD_TMP = new THREE.Color()
 const SNOWFLAKE_ROOT = 'Tree_Flake13_Hang'
 const OUTLINE_STAR_ROOT = 'Tree_Star20_Hang'
 const HEART_ROOT = 'Tree_Heart_Hang'
+// These Blender clips park the parts at scale 0.001 between appearances.
+const SCALE_HIDDEN_PARTS = [
+  ...Array.from({ length: 8 }, (_, i) => 'Mantel_Plant_Flower' + i),
+  'Stocking_03_Gift',
+  'Elephant_10_Candy',
+]
+function atHiddenScale({ x, y, z }) {
+  return Math.abs(x - 0.001) < 1e-6 && Math.abs(y - 0.001) < 1e-6 && Math.abs(z - 0.001) < 1e-6
+}
+
 const CANDY_CRUNCH_VOLUME = 0.36
 const CANDY_CRUNCH_VARIANTS = [
   { rate: 0.97, gain: 1.02 },
@@ -91,6 +101,31 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   const size = useThree((s) => s.size)
   const dpr = useThree((s) => s.viewport.dpr)
   const gl = useThree((s) => s.gl)
+  const scaledParts = useMemo(() => SCALE_HIDDEN_PARTS.map(name => gltf.scene.getObjectByName(name)).filter(Boolean), [gltf])
+  // The stocking, train car and bowl hide these bodies until the first click.
+  // For #8 only switch the group: train.js owns its individual meshes during the lap.
+  const concealedBodies = useMemo(() => {
+    const bodies = []
+    for (const id of [4, 8, 10]) {
+      const target = targets.find(t => t.userData.target_id === id)
+      const body = target?.getObjectByName(`Elephant_${String(id).padStart(2, '0')}_Body`)
+      if (body) bodies.push({ target, body, keepShadow: id === 10 })
+    }
+    return bodies
+  }, [targets])
+  const primeParts = useRef(true)
+  useLayoutEffect(() => {
+    // Let the first full render initialise the buffers and shadow programs, including after context loss.
+    const prime = () => { primeParts.current = true }
+    prime()
+    gl.domElement.addEventListener('webglcontextrestored', prime)
+    return () => {
+      gl.domElement.removeEventListener('webglcontextrestored', prime)
+      // The loader caches the scene across mounts.
+      for (const part of scaledParts) part.visible = true
+      for (const { body } of concealedBodies) body.visible = true
+    }
+  }, [gl, scaledParts, concealedBodies])
   const pops = useRef([])
   // Every moving toy can leave the pointer. Only some clips affect the shadow map.
   const clickActions = useRef(new Map())
@@ -132,6 +167,12 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   const updateCatEyelids = useMemo(() => setupCatEyelids(gltf.scene), [gltf])
   // Found elephant: a light golden outline along its contour, follows it while it moves (foundGlow.js)
   const outlines = useMemo(() => setupFoundGlow(gltf.scene, camera, gl), [gltf, camera, gl])
+  useLayoutEffect(() => {
+    // Drop the mask's old WebGL handles before the first find resizes it in a new context.
+    const releaseMask = () => outlines.rt.dispose()
+    gl.domElement.addEventListener('webglcontextlost', releaseMask)
+    return () => gl.domElement.removeEventListener('webglcontextlost', releaseMask)
+  }, [gl, outlines])
   // Plant on the bookcase shelf: fireflies fly out of the leaves, circle round it and hide again (fireflies.js)
   const fireflies = useMemo(() => setupFireflies(gltf.scene), [gltf])
   // Candle jar on the table: a click blows it out, a curl of smoke, then it lights up again (candleBlow.js)
@@ -183,6 +224,10 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   }, [warm, inRoom, bookAt, gl, camera, gltf, dialLight, globes, petting, checkGlass])
   useLayoutEffect(() => {
     if (!warm || !CACHE_ROOM_SHADOWS) return
+    // Three renders point-light shadows before updating the root's light counts.
+    // Prime the Fiber root after attachment so the first two frames use the same
+    // shadow programs. An empty group only gathers lights, without drawing meshes.
+    if (gltf.scene.parent) gl.compile(new THREE.Group(), camera, gltf.scene.parent)
     const previous = gl.shadowMap.autoUpdate
     const refresh = () => { lastShadowTime.current = -Infinity }
     gl.shadowMap.autoUpdate = false
@@ -193,7 +238,7 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
       gl.shadowMap.autoUpdate = previous
       gl.shadowMap.needsUpdate = true
     }
-  }, [warm, gl])
+  }, [warm, gl, camera, gltf])
   useEffect(() => {
     let cancelled = false
     // Install after the individual toys have cloned and customized their materials.
@@ -205,8 +250,7 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
         for (const k of Object.keys(m)) if (m[k]?.isTexture) texs.add(m[k])
       }
     })
-    const list = [...texs]
-    const n = list.length + 1
+    const n = texs.size + 1
     const report = (k) => window.dispatchEvent(new CustomEvent('finder:progress', { detail: { stage: 'warm', k, n } }))
     const compile = async () => {
       if (!gl.compileAsync) return false
@@ -218,16 +262,36 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
         return false
       }
     }
+    let uploadFrame
+    const upload = (streaming) => {
+      const end = performance.now() + (streaming ? 6 : 24)
+      for (const texture of texs) {
+        // The streaming loader creates empty Texture objects before the pixels arrive.
+        if (streaming && (!texture.image || !texture.version || texture.isRenderTargetTexture)) continue
+        gl.initTexture(texture)
+        texs.delete(texture)
+        if (performance.now() >= end) break
+      }
+      if (!streaming) report(n - 1 - texs.size)
+    }
+    const uploadAvailable = () => {
+      if (cancelled) return
+      try { upload(true) }
+      catch (error) { setLoadError(error); cancelled = true; return }
+      if (texs.size) uploadFrame = requestAnimationFrame(uploadAvailable)
+    }
     const warmUp = async () => {
       const early = gltf.imagesReady && compile()
-      await gltf.imagesReady
-      let i = 0
-      while (i < list.length) {
+      if (early) {
+        // Keep the final imagesReady barrier, including download and decode failures.
+        uploadFrame = requestAnimationFrame(uploadAvailable)
+        try { await gltf.imagesReady }
+        finally { cancelAnimationFrame(uploadFrame) }
+      }
+      while (texs.size) {
         if (cancelled) return
-        const t0 = performance.now()
-        while (i < list.length && performance.now() - t0 < 24) gl.initTexture(list[i++])
-        report(i)
-        if (i < list.length) await new Promise(resolve => setTimeout(resolve, 0))
+        upload(false)
+        if (texs.size) await new Promise(resolve => setTimeout(resolve, 0))
       }
       if (cancelled) return
       const compiled = await (early ?? compile())
@@ -242,7 +306,7 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
     const timer = setTimeout(() => warmUp().catch(error => {
       if (!cancelled) setLoadError(error)
     }), 0)
-    return () => { cancelled = true; clearTimeout(timer) }
+    return () => { cancelled = true; clearTimeout(timer); cancelAnimationFrame(uploadFrame) }
   }, [gltf, gl, camera, outlines])
 
   useEffect(() => {
@@ -278,6 +342,9 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   const markFound = (target, at) => {
     if (target.userData.found) return
     target.userData.found = true
+    // The very first outline and screen bounds must include the emerging elephant.
+    const concealed = concealedBodies.find(entry => entry.target === target)
+    if (concealed) concealed.body.visible = true
     // 25.11 (author): no golden flare of the whole elephant any more - a light outline instead (below)
     // anim_on_found may list several clips ("BoatRock,Elephant03Rise"): one Blender action per animated object.
     const names = String(target.userData.anim_on_found ?? '').split(',').map((n) => n.trim()).filter(Boolean)
@@ -376,6 +443,8 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
     if (!warm) return
     petting?.update(dt)
     mixer.update(dt)
+    // Flowers open independently. The candy stays visible after the elephant is found.
+    for (const part of scaledParts) part.visible = primeParts.current || !atHiddenScale(part.scale)
     // Include the frame on which a one-shot reaches its final pose, also when several clips overlap.
     const clipsMoved = clickActions.current.size > 0 || reactions?.moving
     let casterMoved = pops.current.length > 0
@@ -464,6 +533,12 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
       gl.shadowMap.needsUpdate = true
       lastShadowTime.current = t
     }
+    // #10 contributes to the shadow under the bowl even while fully inside it.
+    const refreshShadows = gl.shadowMap.enabled && (gl.shadowMap.autoUpdate || gl.shadowMap.needsUpdate)
+    for (const { target, body, keepShadow } of concealedBodies) {
+      if (!target.userData.found) body.visible = primeParts.current || (keepShadow && refreshShadows)
+    }
+    primeParts.current = false
     if (holdRoom) gl.render(state.scene, state.camera)
   }, holdRoom ? 1 : 0)
 

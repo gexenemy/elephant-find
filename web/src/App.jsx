@@ -370,6 +370,7 @@ export default function App() {
         </div>
         {/* Fiber installs the manager once. Legacy and switchable modes need click for missed book presses. */}
         <Canvas
+          frameloop={ready ? 'always' : 'demand'}
           events={tactile && !compareClicks ? roomEvents : undefined}
           onPointerMissed={feedback ? undefined : pressBooks}
           shadows={params.shadows && 'percentage'} // soft PCF shadows on the painting
