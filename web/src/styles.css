@@ -474,10 +474,7 @@ html.mc-on, html.mc-on * { cursor: none !important; }
 .mc { position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; will-change: transform; transition: opacity .15s; }
 .mc-base { filter: drop-shadow(0 2px 3px rgba(20,6,0,.45)); }
 .mc.mc-hidden { opacity: 0; }
-.mc-pose {
-  position: absolute; inset: 0; pointer-events: none;
-  transform-origin: var(--mc-x) var(--mc-y);
-}
+.mc-pose { position: absolute; inset: 0; pointer-events: none; }
 .mc-f { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
 .mc-found-stitch { opacity: 0; transition: opacity 90ms ease-out; }
 .mc-found .mc-found-stitch { opacity: 1; }
@@ -491,7 +488,7 @@ html.mc-on, html.mc-on * { cursor: none !important; }
   mask-image: radial-gradient(ellipse 20% 20% at 48% 48%, #000 32%, transparent 98%); }
 /* Keep the brightness filter off the animated group when the mitten crosses the viewport edge. */
 .mc-thread > .mc-f { filter: brightness(1.95) saturate(.78); }
-/* Keep the glints at the hotspot even while the mitten squeezes on click. */
+/* Keep the glints at the pointer hotspot. */
 .mc-tip {
   display: none; position: absolute; left: var(--mc-x); top: var(--mc-y);
   width: 24px; height: 24px; margin: -12px;

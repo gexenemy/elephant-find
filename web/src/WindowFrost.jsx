@@ -122,8 +122,8 @@ export default function WindowFrost({ frame, checkGlass }) {
       if (bounds && next.left === bounds.left && next.top === bounds.top && next.width === bounds.width &&
           next.height === bounds.height && canvas.width === width && canvas.height === height) return
       bounds = next
-      canvas.width = width
-      canvas.height = height
+      if (canvas.width !== width) canvas.width = width
+      if (canvas.height !== height) canvas.height = height
       // Keep old crystals on their pane, and start a fresh stroke if the glass moved under the pointer.
       trail.lift(performance.now())
       aim()
@@ -132,6 +132,12 @@ export default function WindowFrost({ frame, checkGlass }) {
     function onModeChange() {
       reset()
       aim()
+    }
+    function onViewportChange() {
+      // The old pointer belongs to the previous viewport. Don't plant a
+      // crystal while the browser is centering the previous room layout.
+      leave()
+      measure()
     }
 
     measure()
@@ -142,11 +148,14 @@ export default function WindowFrost({ frame, checkGlass }) {
     window.addEventListener('blur', blur, options)
     document.addEventListener('visibilitychange', blur, options)
     window.addEventListener('scroll', measure, options)
-    window.addEventListener('resize', measure, options)
+    window.addEventListener('resize', onViewportChange, options)
+    document.addEventListener('fullscreenchange', onViewportChange, options)
     mouse.addEventListener('change', onModeChange, options)
     reduced.addEventListener('change', onModeChange, options)
     const observer = new ResizeObserver(measure)
     observer.observe(canvas)
+    // At fixed width React can change the stage height without resizing the glass.
+    observer.observe(stage)
     return () => {
       if (checkGlass) checkGlass.current = null
       listeners.abort()

@@ -79,10 +79,9 @@ function setup() {
   document.body.appendChild(el)
   mitten = el
   const thread = el.querySelector('.mc-thread')
-  const pose = el.querySelector('.mc-pose')
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let reduce = motion.matches
-  let stitchGlint, squeeze
+  let stitchGlint
 
   // One tiny surface follows the cursor. Avoid creating three animated
   // compositor layers on the first hover. No trail or timer after leaving.
@@ -123,7 +122,6 @@ function setup() {
     reduce = event.matches
     if (el.classList.contains('mc-aim')) aim(true)
     if (!reduce) return
-    squeeze?.cancel()
     // The pending effects frame clears any sparks already on the canvas.
     S.parts.length = 0
   })
@@ -204,16 +202,6 @@ function setup() {
 
   press = (x, y, kind) => {
     const miss = kind === 'miss'
-    // Keep the tip anchored to the click point.
-    squeeze?.cancel()
-    if (!reduce) {
-      squeeze = pose.animate([
-        { scale: '1', easing: 'ease-out' },
-        { scale: miss ? '0.97' : '0.91', offset: 0.24, easing: 'cubic-bezier(.2,.8,.25,1)' },
-        { scale: miss ? '1' : '1.013', offset: 0.72, easing: 'ease-in-out' },
-        { scale: '1' },
-      ], { duration: miss ? 115 : 178 })
-    }
     stitchGlint?.cancel()
     if (!miss) {
       stitchGlint = thread.animate([{ opacity: 0.65 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }],

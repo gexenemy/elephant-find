@@ -88,14 +88,12 @@
   .pairs-tile[aria-disabled=false]:hover { transform: translateY(-3px); }
   .pairs .pairs-exit:hover { filter: var(--exit-shadow) brightness(1.19); }
 }
-/* The inner pose already pivots at the tip. Leave pointer coordinates alone. */
+/* Let the illustration show through the mitten without changing its size. */
 @media (hover: hover) and (pointer: fine) {
-  html:has(.pairs-tile:is(.is-open,.is-matched):hover) .mc-pose {
-    transform: scale(.6); opacity: .48;
-  }
+  html:has(.pairs-tile:is(.is-open,.is-matched):hover) .mc-pose { opacity: .48; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  html:has(.pairs) .mc-pose { transition: transform .14s ease-out, opacity .14s ease-out; }
+  html:has(.pairs) .mc-pose { transition: opacity .14s ease-out; }
 }
 .pairs button:not([aria-disabled=true]):active { transform: scale(.964); }
 @media (max-aspect-ratio: 3/2), (max-height: 510px) {
