@@ -1,3 +1,5 @@
+import { FIND_OVERLAP_MS, softenTail } from './findMix.js'
+
 // Three passages in one recording. The illustration can be sent to the drawer early.
 const passages = {
   reveal: [0, 4.55],
@@ -11,10 +13,15 @@ async function decodeRecording(ctx, url) {
   return ctx.decodeAudioData(await response.arrayBuffer())
 }
 
-function playBuffer(ctx, buffer, level, onEnd, passage = []) {
+function playBuffer(ctx, buffer, level, onEnd, passage = [], softIntro = false) {
   const source = ctx.createBufferSource()
   const gain = ctx.createGain()
-  gain.gain.value = level
+  const start = ctx.currentTime
+  if (softIntro) {
+    gain.gain.setValueAtTime(level * 10 ** (-5 / 20), start)
+    gain.gain.setValueAtTime(level * 10 ** (-5 / 20), start + 0.38)
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.65)
+  } else gain.gain.value = level
   source.buffer = buffer
   source.connect(gain).connect(ctx.destination)
   source.onended = () => {
@@ -22,18 +29,25 @@ function playBuffer(ctx, buffer, level, onEnd, passage = []) {
     gain.disconnect()
     onEnd()
   }
-  source.start(ctx.currentTime, ...passage)
-  return () => {
-    const now = ctx.currentTime
-    gain.gain.setValueAtTime(gain.gain.value, now)
-    gain.gain.linearRampToValueAtTime(0, now + 0.12)
-    source.stop(now + 0.12)
+  source.start(start, ...passage)
+  return {
+    start,
+    gain: gain.gain,
+    stop() {
+      const now = ctx.currentTime
+      const current = gain.gain.value
+      gain.gain.cancelScheduledValues(now)
+      gain.gain.setValueAtTime(current, now)
+      gain.gain.linearRampToValueAtTime(0, now + 0.12)
+      source.stop(now + 0.12)
+    },
   }
 }
 
 export function createCardMusic() {
-  let context, recording, rewardRecording, stopVoice
+  let context, recording, rewardRecording, voice
   let request = 0
+  let lastFind = -Infinity, softReveal = false
 
   function prepare() {
     const Audio = window.AudioContext || window.webkitAudioContext
@@ -51,16 +65,31 @@ export function createCardMusic() {
       })
   }
 
+  function onFind() {
+    prepare()
+    const now = performance.now()
+    // Whichever card appears first shares the mix with the two score chimes.
+    softReveal ||= now - lastFind < FIND_OVERLAP_MS
+    lastFind = now
+    if (voice?.phase === 'land' && !voice.softened && (context.currentTime - voice.start) * 1000 < FIND_OVERLAP_MS) {
+      softenTail(voice.gain, context.currentTime)
+      voice.softened = true
+    }
+  }
+
   function play(phase) {
     const current = ++request
     const ctx = context
+    const softIntro = phase === 'reveal' && softReveal
+    if (phase === 'reveal') softReveal = false
     recording?.then(buffer => {
       if (!buffer || current !== request || ctx.state !== 'running') return
-      stopVoice?.()
-      const stop = playBuffer(ctx, buffer, 0.40, () => {
-        if (stopVoice === stop) stopVoice = null
-      }, passages[phase])
-      stopVoice = stop
+      voice?.stop()
+      const next = playBuffer(ctx, buffer, 0.40, () => {
+        if (voice === next) voice = null
+      }, passages[phase], softIntro)
+      next.phase = phase
+      voice = next
     })
   }
 
@@ -82,13 +111,13 @@ export function createCardMusic() {
     const ctx = context
     if (!ctx) return
     let active = true
-    let stop
+    let reward
     // A direct preview may open before the browser has received its first gesture.
     const unlocked = ctx.state === 'running' ? undefined : ctx.resume()
     Promise.all([rewardRecording, unlocked]).then(([buffer]) => {
       if (!active || !buffer || ctx !== context) return
-      stop = playBuffer(ctx, buffer, 0.42, () => {
-        stop = null
+      reward = playBuffer(ctx, buffer, 0.42, () => {
+        reward = null
         if (active) setPlaying(false)
       })
       setPlaying(true)
@@ -97,8 +126,8 @@ export function createCardMusic() {
     })
     return () => {
       active = false
-      if (stop) {
-        stop()
+      if (reward) {
+        reward.stop()
         setPlaying(false)
       }
     }
@@ -110,8 +139,10 @@ export function createCardMusic() {
     context = null
     recording = null
     rewardRecording = null
-    stopVoice = null
+    voice = null
+    lastFind = -Infinity
+    softReveal = false
   }
 
-  return { prepare, play, prepareReward, playReward, dispose }
+  return { prepare, onFind, play, prepareReward, playReward, dispose }
 }

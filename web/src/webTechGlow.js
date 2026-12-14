@@ -154,13 +154,12 @@ export function setupWebTechGlow(scene) {
   let elapsed = null
   let cycle = 0
   const effect = {
-    pulse(playChime) {
-      if (elapsed !== null) return false
+    pulse() {
+      if (elapsed !== null) return 'busy'
       elapsed = 0
       cycle = (cycle + 1) % 3
       uniforms.wtConstellation.value = cycle === 0
-      playChime()
-      return !motion.matches
+      return motion.matches ? 'light' : 'sway'
     },
     update(dt) {
       if (elapsed === null) return

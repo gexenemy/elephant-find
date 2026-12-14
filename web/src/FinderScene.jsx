@@ -413,7 +413,12 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
       sceneSounds.play('holly-bells.mp3')
       if (!shouldSway) return 'hit'
     }
-    if (toy.userData.webtech_glow && webTech && !webTech.pulse(() => sceneSounds.play('web-tech-glass.mp3'))) return 'hit'
+    if (toy.userData.webtech_glow && webTech) {
+      const effect = webTech.pulse()
+      if (effect === 'busy') return 'repeat'
+      sceneSounds.play('web-tech-glass.mp3')
+      if (effect === 'light') return 'hit'
+    }
     if (toy.userData.gold_shimmer) {
       shimmers.pulse(toy)
       sceneSounds.play('pinecone-rustle.mp3')

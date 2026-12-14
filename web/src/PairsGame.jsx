@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CARDS } from './cards.jsx'
 import PairsHearth from './PairsHearth.jsx'
 import { coverMiss, deal, turn } from './pairs.js'
+import { SCORE_SOUND } from './sceneSounds.js'
 import './pairs.css'
 
 const ids = Object.keys(CARDS)
@@ -10,7 +11,6 @@ const NEXT_TURN_MS = 500
 const MISS_MS = 1150
 const CELEBRATION_MS = 3000 // let the last flip, sparkles and the cat's cheer finish
 const flipSound = 'pairs-flip.mp3'
-const matchSound = 'counter-chime.mp3'
 
 // Arrow keys follow the current layout, including after rotating the screen.
 function moveFocus(event) {
@@ -63,13 +63,12 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
   }, [])
 
   useEffect(() => {
-    sceneSounds.prepareTap()
     sceneSounds.preload(flipSound)
     function onVisibilityChange() {
       if (!document.hidden) return
       // Discard the pending cheer even if the player returns before the flip ends.
       clearTimeout(chime.current)
-      sceneSounds.stop(matchSound)
+      sceneSounds.stop(SCORE_SOUND)
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
@@ -98,7 +97,6 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
     const next = turn(round, index, canSkipMiss)
     if (round === next) return
     setRound(next)
-    sceneSounds.playTap(true)
     sceneSounds.play(flipSound, { volume: .18, rate: open.length === 1 ? .98 : 1.035 })
     if (matched !== next.matched) {
       // Play as the second illustration turns towards the player.
@@ -106,7 +104,7 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
       const last = next.matched.length === ids.length
       chime.current = setTimeout(() => {
         if (document.hidden) return
-        sceneSounds.play(matchSound, last ? { volume: .35, rate: .94 } : { volume: .19, rate: 1.14 })
+        sceneSounds.play(SCORE_SOUND)
         cat.current?.cheer(next.matched.length, last, index)
       }, 170)
     }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CARDS } from './cards.jsx'
 
 /**
@@ -12,9 +12,11 @@ import { CARDS } from './cards.jsx'
 const CX = [191, 352.5, 514.1, 675.6, 837.2, 998.7, 1160.3, 1321.8, 1483.4, 1644.9, 1806.5, 1968]
 const W = 2154, H = 419, SW = 147, TOP = 182, BOT = 369
 const SHOW_ON_FIND = 3200 // ms the drawer stays up after a find
+const OPEN_SOUND = 'panel-open.mp3'
+const CLOSE_SOUND = 'panel-close.mp3'
 // pinned: a card opened from the drawer is being looked at - the drawer stays up until that card is closed
 // (only for re-viewing from the drawer; a fresh find still comes up by itself and folds away after SHOW_ON_FIND)
-export default function FoundPanel({ found, total = 12, last, pendingIds, onOpenCard, pinned = false }) {
+export default function FoundPanel({ found, total = 12, last, pendingIds, onOpenCard, pinned = false, sceneSounds }) {
   const [manualOpen, setManualOpen] = useState(false)
   const [auto, setAuto] = useState(false)
   const [flash, setFlash] = useState(null)
@@ -35,6 +37,37 @@ export default function FoundPanel({ found, total = 12, last, pendingIds, onOpen
   }, [last])
 
   const open = manualOpen || auto || pinned
+  const wasOpen = useRef(open)
+  const lastMotion = useRef(-Infinity)
+
+  // Follow the drawer itself. Pinning a card or extending an auto-open
+  // drawer does not move it. Treat quick reversals as a single gesture.
+  useEffect(() => {
+    if (wasOpen.current === open) return
+    wasOpen.current = open
+    if (!sceneSounds || document.hidden) return
+    const now = performance.now()
+    const elapsed = now - lastMotion.current
+    lastMotion.current = now
+    if (elapsed >= 160) sceneSounds.play(open ? OPEN_SOUND : CLOSE_SOUND)
+  }, [open, sceneSounds])
+
+  useEffect(() => {
+    if (!sceneSounds) return
+    function silence() {
+      sceneSounds.stop(OPEN_SOUND)
+      sceneSounds.stop(CLOSE_SOUND)
+    }
+    function onVisibilityChange() {
+      if (document.hidden) silence()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      silence()
+    }
+  }, [sceneSounds])
+
   const close = () => { setManualOpen(false); setAuto(false) }
   const n = Math.min(CX.length, total || CX.length)
 

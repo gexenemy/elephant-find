@@ -1,5 +1,7 @@
+import { FIND_OVERLAP_MS, softenTail } from './findMix.js'
+
 // One sound per action, even when several Blender clips move parts of the same toy.
-// The numbers identify the recordings in the ElevenLabs sound plan in docs/handoff.md.
+// The original IDs are stable. Cues 4–15 now include the find motif in the recording.
 const soundForClip = {
   Elephant01Turn: 4,
   HorseRock: 5,
@@ -48,6 +50,13 @@ const soundForClip = {
   Star22Pulse: 54,
 }
 
+export const SCORE_SOUND = 'counter-chime.mp3'
+export const PAW_SOUNDS = [
+  'paw-glass.mp3', 'paw-glass-2.mp3', 'paw-glass-3.mp3',
+  'paw-glass-4.mp3', 'paw-glass-5.mp3', 'paw-glass-6.mp3',
+]
+const TAP_SOUND = 'tap-glint.mp3'
+
 const levels = {
   2: 0.42, 3: 0.38,
   'cat_meow.mp3': 0.65,
@@ -62,7 +71,10 @@ const levels = {
   'pinecone-rustle.mp3': 0.78,
   'marshmallow-sizzle.mp3': 0.45,
   'santa-flight.mp3': 1,
-  'counter-chime.mp3': 0.25,
+  [SCORE_SOUND]: 0.38,
+  'panel-open.mp3': 0.38,
+  'panel-close.mp3': 0.38,
+  ...Object.fromEntries(PAW_SOUNDS.map(id => [id, 0.36])),
   'bullfinch.wav': 1,
   'cottage-crackle.wav': 1,
   'book-domino.wav': 1,
@@ -71,6 +83,7 @@ const levels = {
 
 // The build and the player use the same order for the recordings in the release pack.
 export const sceneSoundIds = [
+  TAP_SOUND,
   ...Array.from({ length: 53 }, (_, i) => i + 2),
   ...Object.keys(levels).filter(key => key.includes('.')),
 ]
@@ -120,29 +133,11 @@ async function readSoundPack(pack, signal, load) {
   }
 }
 
-// A felt-covered knuckle tapping a wooden toy. A very short brush of noise
-// gives the attack, then the two resonances fall away before the toy speaks.
-function makeTap(ctx) {
-  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.084), ctx.sampleRate)
-  const samples = buffer.getChannelData(0)
-  let noise = 0, seed = 41
-  for (let i = 0; i < samples.length; i++) {
-    const t = i / ctx.sampleRate
-    seed = Math.imul(1664525, seed) + 1013904223 >>> 0
-    noise += 0.28 * (seed / 2147483648 - 1 - noise)
-    const thump = Math.sin(2 * Math.PI * (360 * t + 0.83 * (1 - Math.exp(-260 * t))))
-    const tick = Math.sin(2 * Math.PI * 1060 * t)
-    const attack = 1 - Math.exp(-2800 * t)
-    samples[i] = attack * (0.105 * thump * Math.exp(-82 * t) +
-      0.052 * tick * Math.exp(-132 * t) + 0.16 * noise * Math.exp(-232 * t))
-  }
-  return buffer
-}
-
 export function createSceneSounds() {
   let context, controller
-  let tap, lastTap = -Infinity, tapIndex = 0
-  const tapRates = [1, 1.074, 0.96, 1.035]
+  let lastFindId
+  let lastTap = -Infinity, tapIndex = 0
+  const tapRates = [1, 1.035, 0.965, 1.018]
   let warming = false
   const buffers = new Map()
   const voices = new Map()
@@ -165,26 +160,15 @@ export function createSceneSounds() {
     if (ctx && ctx.state !== 'running') return ctx.resume().catch(() => {})
   }
 
-  function prepareTap() {
-    const ctx = getContext()
-    if (ctx) tap ??= makeTap(ctx)
-  }
-
   function playTap(soft) {
-    // At most two overlapping taps. Never enqueue late taps on tab resume.
-    if (!tap || document.hidden || context.state !== 'running' || context.currentTime - lastTap < 0.05) return
-    lastTap = context.currentTime
-    const source = context.createBufferSource()
-    const gain = context.createGain()
-    source.buffer = tap
-    source.playbackRate.value = tapRates[tapIndex++ % tapRates.length] * (soft ? 0.92 : 1)
-    gain.gain.value = soft ? 0.44 : 1
-    source.connect(gain).connect(context.destination)
-    source.onended = () => {
-      source.disconnect()
-      gain.disconnect()
-    }
-    source.start()
+    // The short glint is first in the pack. Keep rapid presses from buzzing.
+    const now = performance.now()
+    if (document.hidden || now - lastTap < 60) return
+    lastTap = now
+    play(TAP_SOUND, {
+      rate: tapRates[tapIndex++ % tapRates.length] * (soft ? 0.92 : 1),
+      volume: soft ? 0.15 : 0.34,
+    })
   }
 
   async function recording(id, signal, priority) {
@@ -280,7 +264,16 @@ export function createSceneSounds() {
       if (numberedVoices.size >= 4) stop(numberedVoices.values().next().value)
       numberedVoices.add(id)
     }
-    const voice = {}
+    const voice = { requested }
+    const isFind = typeof id === 'number' && id >= 4 && id <= 15
+    if (isFind) {
+      const previous = voices.get(lastFindId)
+      if (previous && requested - previous.requested < FIND_OVERLAP_MS) {
+        previous.softenedAt = requested
+        previous.soften?.()
+      }
+      lastFindId = id
+    }
     voices.set(id, voice)
     const finish = () => {
       if (voices.get(id) === voice) {
@@ -298,6 +291,7 @@ export function createSceneSounds() {
       media.currentTime = offset
       media.onended = finish
       voice.stop = () => media.pause()
+      voice.soften = () => { media.volume = volume * 10 ** (-17 / 20) }
       media.play().catch(finish)
       return
     }
@@ -318,7 +312,15 @@ export function createSceneSounds() {
           gain.gain.setTargetAtTime(0, ctx.currentTime, seconds / 6)
           source.stop(ctx.currentTime + seconds)
         }
-      } else gain.gain.value = volume
+      } else {
+        gain.gain.value = volume
+        if (isFind && volume > 0) {
+          voice.soften = () => softenTail(gain.gain, ctx.currentTime)
+          if (voice.softenedAt != null) {
+            softenTail(gain.gain, ctx.currentTime, (performance.now() - voice.softenedAt) / 1000)
+          }
+        }
+      }
       source.connect(gain).connect(ctx.destination)
       source.onended = () => {
         source.disconnect()
@@ -345,12 +347,12 @@ export function createSceneSounds() {
     controller = null
     warming = false
     for (const id of voices.keys()) stop(id)
-    tap = null
     lastTap = -Infinity
+    lastFindId = undefined
     buffers.clear()
     context?.close().catch(() => {})
     context = undefined
   }
 
-  return { prepare, preload, unlock, play, playClip, stop, dispose, prepareTap, playTap }
+  return { prepare, preload, unlock, play, playClip, stop, dispose, playTap }
 }

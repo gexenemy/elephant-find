@@ -192,7 +192,7 @@ export default function App() {
     if (CARDS[id]) {
       preload(CARDS[id].src, { as: 'image' })
       preload(CARDS[id].thumb, { as: 'image', fetchPriority: 'low' })
-      cardMusic.prepare()
+      cardMusic.onFind()
       setWaitingCards(ids => [...ids, id])
       setTimeout(() => {
         setWaitingCards(ids => ids.filter(waiting => waiting !== id))
@@ -243,9 +243,6 @@ export default function App() {
   }, [links, inRoom, cardWait])
   const feedback = tactile && inRoom
   const bookAt = useCallback((x, y) => books.current?.rowAt(x, y)?.row, [])
-  useEffect(() => {
-    if (feedback) sceneSounds.prepareTap()
-  }, [feedback, sceneSounds])
 
   // Fiber handles a mesh on the canvas container before React bubbles the
   // same native event to the stage. Only unclaimed presses reach the painting.
@@ -253,7 +250,8 @@ export default function App() {
   const contact = useCallback((event, kind) => {
     if (!feedback || event.button !== 0 || handled.current.has(event)) return
     handled.current.add(event)
-    if (kind !== 'miss') sceneSounds.playTap(kind !== 'hit')
+    // Finds already have an immediate, voiced attack in their own recording.
+    if (kind === 'hit' || kind === 'repeat') sceneSounds.playTap(kind === 'repeat')
     pressMitten(event, kind)
   }, [feedback, sceneSounds])
   const pressBooks = useCallback(event => {
@@ -367,7 +365,7 @@ export default function App() {
           {ready && started && !reveal && !viewCard && !reward &&
             <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} links={links} />}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
-          {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started} links={links} />}
+          {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={inRoom} links={links} />}
           {inRoom && <WindowFrost frame={frame} checkGlass={hover ? checkGlass : null} />}
           {/* Same little heart as in pairs-cat.svg, visible above the mitten. */}
           <svg ref={catHeart} className="window-cat-heart" viewBox="64 7 49 43" aria-hidden="true">
@@ -466,6 +464,7 @@ export default function App() {
       {!found.length && <CardEffectsWarmup />}
       {ready && <div ref={panelLayer} inert={!started || reward || !!reveal} style={{ display: 'contents' }}>
         <FoundPanel found={found} total={total} last={lastFound}
+          sceneSounds={started && !reward ? sceneSounds : null}
           pendingIds={[...waitingCards, ...cardsToReveal.map(card => card.id)]}
           onOpenCard={setViewCard} pinned={!!viewCard} />
       </div>}

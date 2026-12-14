@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // Coordinates in the 69 × 88 print, taken from the room painting.
 const width = 69, height = 88
@@ -80,6 +80,7 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
   const output = useRef(null)
   const parts = useRef(null)
   const raf = useRef(0)
+  const [singing, setSinging] = useState(false)
   const watching = useRef(0)
   // Prepare the crop when the painting loads, before the intro gives control to the player.
   // Use the same canvas and composite for the resting pose and every moving frame.
@@ -135,6 +136,7 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
     if (raf.current || !parts.current) return
     cancelAnimationFrame(watching.current)
     watching.current = 0
+    setSinging(true)
     sceneSounds.play('bullfinch.wav')
     const ctx = output.current.getContext('2d')
     const start = performance.now()
@@ -143,6 +145,7 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
       if (t >= 1.75) {
         drawBird(ctx, parts.current, 0, 0)
         raf.current = 0
+        setSinging(false)
         return
       }
       const turn = ease(t / 0.38) * (1 - ease((t - 1.12) / 0.63))
@@ -152,7 +155,7 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
     }
     raf.current = requestAnimationFrame(tick)
   }
-  return <button data-room-object="" hidden={!active} disabled={!active} aria-label="Оживить снегиря" onClick={play} style={{
+  return <button data-room-object="" hidden={!active} disabled={!active} aria-disabled={singing} aria-label="Оживить снегиря" onClick={play} style={{
     position: 'absolute', background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
     left: (frame.fw - 1917 * scale) / 2 + 876 * scale - frame.ox,
     top: (frame.fh - 1080 * scale) / 2 + 164 * scale - frame.oy,

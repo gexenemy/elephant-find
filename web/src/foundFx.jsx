@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { SCORE_SOUND } from './sceneSounds.js'
 
 /**
  * "You found an elephant!" - a quiet celebration, drawn on a canvas over the whole window (author 25.11: softer
@@ -167,7 +168,7 @@ function bumpHud(sceneSounds) {
   void h.offsetWidth // restart the CSS animation
   h.classList.add('bump')
   // Follow the actual arrival frame, even when the flight slows down.
-  sceneSounds.play('counter-chime.mp3')
+  if (!document.hidden) sceneSounds.play(SCORE_SOUND)
 }
 
 export default FoundFx
