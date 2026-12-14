@@ -10,6 +10,7 @@ const NEXT_TURN_MS = 500
 const MISS_MS = 1150
 const CELEBRATION_MS = 3000 // let the last flip, sparkles and the cat's cheer finish
 const flipSound = 'pairs-flip.mp3'
+const matchSound = 'counter-chime.mp3'
 
 // Arrow keys follow the current layout, including after rotating the screen.
 function moveFocus(event) {
@@ -64,7 +65,15 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
   useEffect(() => {
     sceneSounds.prepareTap()
     sceneSounds.preload(flipSound)
+    function onVisibilityChange() {
+      if (!document.hidden) return
+      // Discard the pending cheer even if the player returns before the flip ends.
+      clearTimeout(chime.current)
+      sceneSounds.stop(matchSound)
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       clearTimeout(chime.current)
       sceneSounds.stop(flipSound)
     }
@@ -96,7 +105,8 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
       clearTimeout(chime.current)
       const last = next.matched.length === ids.length
       chime.current = setTimeout(() => {
-        sceneSounds.play('counter-chime.mp3', last ? { volume: .35, rate: .94 } : { volume: .19, rate: 1.14 })
+        if (document.hidden) return
+        sceneSounds.play(matchSound, last ? { volume: .35, rate: .94 } : { volume: .19, rate: 1.14 })
         cat.current?.cheer(next.matched.length, last, index)
       }, 170)
     }

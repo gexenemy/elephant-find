@@ -59,7 +59,7 @@ function submit(gl, timer, targets, buffers, queries) {
   }
 }
 
-export function startRenderProbe(gl, applyLimit) {
+export function startRenderProbe(gl, reportLimit) {
   const width = gl.drawingBufferWidth
   const height = gl.drawingBufferHeight
   const dpr = window.devicePixelRatio
@@ -114,7 +114,9 @@ export function startRenderProbe(gl, applyLimit) {
       // Timing is optional. Unsupported or interrupted measurements keep native resolution.
     }
     stop()
-    if (limit < width && performance.now() < deadline) applyLimit(limit)
+    // Remember the measured ceiling even above the current width. The actual
+    // pixel ratio still cannot exceed the device DPR when the window is smaller.
+    if (limit !== undefined && performance.now() < deadline) reportLimit(limit)
   }
 
   window.addEventListener('finder:progress', onProgress)

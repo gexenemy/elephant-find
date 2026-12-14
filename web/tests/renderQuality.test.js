@@ -63,8 +63,8 @@ function fixture(t, samples = Array(7).fill(400_000)) {
 for (const [name, width, microseconds, expected] of [
   ['five slow samples including the 390 µs boundary', 2560, [390, 95, 490, 400, 390, 90, 410], [1920]],
   ['four slow samples and one at 300 µs', 2560, [390, 95, 490, 400, 300, 90, 410], [2240]],
-  ['four slow samples are insufficient', 2560, [390, 95, 490, 400, 299, 90, 410], []],
-  ['a 2240 cap must not enlarge the buffer', 2080, Array(7).fill(330), []],
+  ['four slow samples select native resolution', 2560, [390, 95, 490, 400, 299, 90, 410], [Infinity]],
+  ['remember a 2240 cap for later growth above 2080', 2080, Array(7).fill(330), [2240]],
 ]) {
   test(name, t => {
     const f = fixture(t, microseconds.map(us => us * 1000))
@@ -134,4 +134,18 @@ test('one invalid timing prevents using the other six', t => {
   f.gl.available = true
   f.tick()
   f.check()
+})
+
+test('a small initial window can be measured after expansion to 4K', t => {
+  const f = fixture(t)
+  f.gl.drawingBufferWidth = 1280
+  f.start()
+  f.tick()
+  assert.equal(f.copies.length, 0)
+  f.gl.drawingBufferWidth = 3840
+  f.gl.drawingBufferHeight = 2160
+  f.gl.available = true
+  f.start()
+  f.tick()
+  f.check([1920])
 })

@@ -50,10 +50,24 @@ const TONE_MAPPINGS = {
   none: THREE.NoToneMapping,
 }
 
-// Mount outside Suspense so the probe can run while the room is loading.
-function RenderQualityProbe({ onLimit }) {
+// A small initial window may not need a limit until it is expanded later.
+function RenderQualityProbe({ onLimit, ready }) {
   const gl = useThree(state => state.gl)
-  useEffect(() => startRenderProbe(gl.getContext(), onLimit), [gl, onLimit])
+  const { width, height } = useThree(state => state.size)
+  const dpr = useThree(state => state.viewport.dpr)
+  const measured = useRef(false)
+  useEffect(() => {
+    if (measured.current || width * dpr <= 1920) return
+    const measure = () => startRenderProbe(gl.getContext(), limit => {
+      measured.current = true
+      onLimit(limit)
+    })
+    if (!ready) return measure()
+    // Let Fiber resize its drawing buffer and wait for a drag to settle.
+    let cancel
+    const timer = setTimeout(() => { cancel = measure() }, 150)
+    return () => { clearTimeout(timer); cancel?.() }
+  }, [gl, width, height, dpr, ready, onLimit])
   return null
 }
 
@@ -346,7 +360,7 @@ export default function App() {
       <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
       {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
       <div className="backdrop" hidden={playingPairs} style={{ backgroundImage: `url(${BG})` }} />
-      <div className="stage" inert={reward} style={{ width: frame.vw, height: frame.vh }}
+      <div className="stage" inert={!started || reward || !!reveal || !!viewCard} style={{ width: frame.vw, height: frame.vh }}
         data-tactile={feedback ? '' : undefined} onPointerDown={feedback ? pressStage : undefined}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
           <img ref={background} className="bg" src={BG} alt="" draggable={false} />
@@ -382,8 +396,8 @@ export default function App() {
             gl.toneMappingExposure = params.exposure
           }}
         >
-          {introEnabled && !ready && !Number.isFinite(params.renderWidth) &&
-            <RenderQualityProbe onLimit={setRenderWidth} />}
+          {introEnabled && !Number.isFinite(params.renderWidth) &&
+            <RenderQualityProbe onLimit={setRenderWidth} ready={!!ready} />}
           <Suspense fallback={null}>
             <FinderScene sceneSounds={sceneSounds} catHeart={catHeart} checkGlass={checkGlass} onReady={onReady} onFound={onFound}
               onPaintedPress={pressBooks} onContact={feedback ? contact : undefined}
@@ -450,7 +464,7 @@ export default function App() {
         )}
       </div>
       {!found.length && <CardEffectsWarmup />}
-      {ready && <div ref={panelLayer} inert={reward || !!reveal} style={{ display: 'contents' }}>
+      {ready && <div ref={panelLayer} inert={!started || reward || !!reveal} style={{ display: 'contents' }}>
         <FoundPanel found={found} total={total} last={lastFound}
           pendingIds={[...waitingCards, ...cardsToReveal.map(card => card.id)]}
           onOpenCard={setViewCard} pinned={!!viewCard} />

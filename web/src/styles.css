@@ -206,6 +206,16 @@ html, body { overflow: hidden; }
   /* Varying the blur radius can keep the GPU busy into the first interactive frame. */
   transition: opacity .9s ease; }
 .intro.leaving { opacity: 0; }
+.scene-error {
+  background: radial-gradient(ellipse at 50% 36%, #384657, #111e30 55%, #060c16);
+  overflow: auto; text-align: center;
+}
+.scene-error .intro-col { padding: 1.5rem 1rem; box-sizing: border-box; }
+.scene-error .intro-logo { height: min(36vh, 39vw); margin-bottom: 2vh; animation: none; }
+.scene-error .intro-status { animation: none; }
+.scene-error p { max-width: 34em; margin: .25em auto 1.5em; }
+.scene-error .intro-start { font-size: clamp(17px, 3vh, 30px); padding: .55em 1.4em; animation: none; }
+#root .scene-error .intro-start:focus-visible { outline: 2px solid #fff3bd; outline-offset: 6px; }
 /* snow: plain DOM flakes, each with its own fall (transform) */
 .intro-snow { position: absolute; inset: 0; pointer-events: none; }
 .intro-snow i { position: absolute; top: 0; border-radius: 50%; background: #f2f6ff; will-change: transform;

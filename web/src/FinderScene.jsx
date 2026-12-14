@@ -7,6 +7,7 @@ import { gameRoot, isTreeCanopy, params, prepareHybrid, prepareScene } from './s
 import { interactiveRoot, setupSnowGlobes } from './snowGlobe.js'
 import { setupTrains } from './train.js'
 import { setupOrnaments } from './ornament.js'
+import { closeOrnamentLoops } from './ornamentLoops.js'
 import { setupSparkles } from './sparkle.js'
 import { setupAuras } from './aura.js'
 import { setupGlowCycles } from './glowCycle.js'
@@ -84,6 +85,7 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
   const mixer = useMemo(() => new THREE.AnimationMixer(gltf.scene), [gltf])
   const { camera, targets } = useMemo(() => {
+    closeOrnamentLoops(gltf.animations)
     const r = prepareScene(gltf.scene)
     prepareHybrid(gltf.scene)
     return r
@@ -545,6 +547,7 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   // First hit decides; transparent containers (glass bauble, snow globe, candle jar) let the click through.
   const handlePointerDown = (e) => {
     e.stopPropagation()
+    if (e.nativeEvent.button !== 0) return
     if (params.debug) console.log('click hits:', e.intersections.map((h) => h.object.name).join(', '))
     const item = pickRoomItem(e.intersections, dialLight, globes)
     const event = e.nativeEvent

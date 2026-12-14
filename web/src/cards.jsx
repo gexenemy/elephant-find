@@ -275,6 +275,26 @@ function stageTwinkles(face, turn) {
   return () => cancelAnimationFrame(frame)
 }
 
+function flightFrames(stage, slot) {
+  // The stage follows the viewport and stays untransformed while its child flies.
+  const r = stage.getBoundingClientRect()
+  let k = 0.12, dx = 0, dy = innerHeight * 0.5
+  if (slot && r.width && r.height) {
+    const target = slot.getBoundingClientRect()
+    // The drawer can still be sliding up when the flight starts. Aim at its resting position.
+    const drawer = slot.closest('.fpanel').getBoundingClientRect()
+    k = Math.min(target.width / r.width, target.height / r.height)
+    dx = target.left + target.width / 2 - (r.left + r.width / 2)
+    dy = target.top + target.height / 2 + (innerHeight - drawer.bottom) - (r.top + r.height / 2)
+  }
+  return [
+    { transform: 'none', opacity: 1 },
+    { transform: `translate(${dx * 0.35}px, ${dy * 0.15 - 30}px) scale(${0.55 + k * 0.45}) rotateZ(-4deg)`, offset: 0.35 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotateZ(0deg)`, opacity: 1, offset: 0.92 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${k})`, opacity: 0 },
+  ]
+}
+
 /**
  * The reveal after a find: the card comes out of the click point spinning (golden back first), grows to the
  * middle of the screen with a burst of golden light, the stars on it start to twinkle; after a moment (or a
@@ -332,32 +352,35 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
     flying.current = true
     setPhase('fly')
     onFly?.()
-    // let the drawer come up first, then aim at the slot
-    setTimeout(() => {
-      const el = wrap.current
-      if (!el) return onDone?.()
-      const slot = document.querySelector(`.fslot[data-id="${id}"]`)?.getBoundingClientRect()
-      const r = el.getBoundingClientRect()
-      let k = 0.12, dx = 0, dy = innerHeight * 0.5
-      if (slot) {
-        k = Math.min(slot.width / r.width, slot.height / r.height)
-        dx = slot.left + slot.width / 2 - (r.left + r.width / 2)
-        dy = slot.top + slot.height / 2 - (r.top + r.height / 2)
-      }
-      const a = el.animate([
-        { transform: 'none', opacity: 1 },
-        { transform: `translate(${dx * 0.35}px, ${dy * 0.15 - 30}px) scale(${0.55 + k * 0.45}) rotateZ(-4deg)`, offset: 0.35 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotateZ(0deg)`, opacity: 1, offset: 0.92 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${k})`, opacity: 0 },
-      ], { duration: 850, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' })
-      a.onfinish = () => onDone?.()
-    }, 420)
   }
+
+  useLayoutEffect(() => {
+    if (phase !== 'fly') return
+    const el = wrap.current
+    const stage = el.parentElement
+    const slot = document.querySelector(`.fslot[data-id="${id}"]`)
+    let flight
+    // Keep the original clock and easing even through consecutive resizes.
+    const aim = () => flight.effect.setKeyframes(flightFrames(stage, slot))
+    // let the drawer come up first, then aim at the slot
+    const timer = setTimeout(() => {
+      flight = el.animate(flightFrames(stage, slot), {
+        duration: 850, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards',
+      })
+      flight.onfinish = () => onDone?.()
+      window.addEventListener('resize', aim)
+    }, 420)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('resize', aim)
+      flight?.cancel()
+    }
+  }, [phase, id, onDone])
 
   if (!card) return null
   return (
     <div className={`card-reveal ${phase}`} style={ready ? undefined : { display: 'none' }}
-      onPointerDown={(e) => { e.stopPropagation(); if (phase === 'hold') fly() }}>
+      onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0 && phase === 'hold') fly() }}>
       <div className="card-rays" />
       <div className="card-stage" style={{ aspectRatio: `${card.w ?? 1051} / ${card.h ?? 1409}` }}>
         <div className="card-wrap" ref={wrap}>
@@ -390,7 +413,7 @@ export function CardViewer({ id, onClose }) {
     el.style.setProperty('--gy', `${((y + 0.5) * 100).toFixed(1)}%`)
   }
   return (
-    <div className="card-viewer" onPointerDown={(e) => { e.stopPropagation(); onClose() }}>
+    <div className="card-viewer" onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) onClose() }}>
       <div className="card-stage" style={{ aspectRatio: `${card.w ?? 1051} / ${card.h ?? 1409}` }} onMouseMove={move} onMouseLeave={() => { tilt.current?.style.setProperty('--ry', '0deg'); tilt.current?.style.setProperty('--rx', '0deg') }}>
         <div className="card-wrap card-view-in">
           <div className="card-tilt" ref={tilt}>
