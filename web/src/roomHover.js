@@ -42,7 +42,7 @@ export function hoverTargets(scene) {
 
 const HOVER_DELAY = 0.055
 
-export function trackHover(gl, camera, scene, bookAt, pick) {
+export function trackHover(gl, camera, scene, bookAt, pick, petting, checkGlass) {
   const canvas = gl.domElement
   const stage = canvas.closest('.stage')
   const ray = new Raycaster()
@@ -50,11 +50,12 @@ export function trackHover(gl, camera, scene, bookAt, pick) {
   const ndc = new Vector2()
   const hits = []
 
-  let x, y, button, dirty = false, tracking = false, wasMoving = false
+  let x, y, button, moveTime, dirty = false, tracking = false, wasMoving = false
   let current = null, age = 0, sincePick = 1
 
   function select(next) {
     if (next === current) return
+    if (current === petting?.root) petting.leave()
     if (age >= HOVER_DELAY) aimMitten(false)
     current = next
     age = 0
@@ -62,6 +63,8 @@ export function trackHover(gl, camera, scene, bookAt, pick) {
 
   function reset() {
     dirty = tracking = wasMoving = false
+    moveTime = null
+    petting?.settle()
     select(null)
   }
 
@@ -71,6 +74,7 @@ export function trackHover(gl, camera, scene, bookAt, pick) {
     if (event.target !== canvas && !button) return reset()
     x = event.clientX
     y = event.clientY
+    moveTime = event.type === 'pointermove' && event.isPrimary ? event.timeStamp : null
     tracking = dirty = true
   }
 
@@ -83,6 +87,7 @@ export function trackHover(gl, camera, scene, bookAt, pick) {
     hits.length = 0
     ray.intersectObjects(targets, false, hits)
     const item = pick(hits)
+    checkGlass.current?.(!!petting && item?.root === petting.root)
     // Only an open ray can reach the painted books. Finished objects
     // still block the pointer, even though their interaction is over.
     if (!item) return bookAt(x, y) ?? null
@@ -90,6 +95,11 @@ export function trackHover(gl, camera, scene, bookAt, pick) {
     const data = item.root.userData
     if (item.kind === 'target' && data.found) return null
     if (item.kind === 'toy' && data.played && !data.anim_repeat) return null
+    // Reuse the exact hit. A stationary pointer can be sampled again as
+    // the room animates, but only a new movement can extend the purr.
+    if (item.root === petting?.root && moveTime != null) {
+      petting.stroke(u * 1920, v * 1920 * rect.height / rect.width, moveTime)
+    }
     return item.root
   }
 
@@ -97,6 +107,8 @@ export function trackHover(gl, camera, scene, bookAt, pick) {
     if (!tracking) return
     if (!enabled) {
       // Remember the tip so switching back by keyboard needs no mouse movement.
+      moveTime = null
+      petting?.settle()
       select(null)
       dirty = true
       return
@@ -113,6 +125,7 @@ export function trackHover(gl, camera, scene, bookAt, pick) {
       dirty = false
       sincePick = 0
       select(sample())
+      moveTime = null
     }
     if (!current || age >= HOVER_DELAY) return
     // Keep the picked object while it is busy. The tip can light up again

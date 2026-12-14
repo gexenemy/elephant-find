@@ -3,6 +3,77 @@ import lettersUrl from './webTechLetters.png'
 
 const effects = new WeakMap()
 
+// Both endings stay on the painted surface, in the same pass as the letters.
+const finales = /* glsl */ `
+  const vec3 wtAmber = vec3(1.0, 0.47, 0.05);
+
+  vec3 wtSpark(vec2 offset, float radius) {
+    vec2 p = abs(offset) / radius;
+    float r2 = dot(p, p);
+    float rays = exp(-0.42 * p.x - 4.0 * p.y) + exp(-4.0 * p.x - 0.42 * p.y);
+    return vec3(3.7, 2.1, 0.44) * exp(-r2)
+      + vec3(0.60, 0.20, 0.024) * exp(-r2 / 8.12)
+      + vec3(3.0, 2.1, 1.0) * rays;
+  }
+
+  vec3 wtFlourish(float lon, float h, float paint, float ink, float pixel) {
+    if (h > 0.57 || abs(lon) > 1.55 || wtTime >= 3.56) return vec3(0.0);
+    // Continue the glint on h, sweep back along the dotted trim and rise to the left flower.
+    float turn = smoothstep(1.48, 1.94, wtTime);
+    float sweep = smoothstep(1.76, 2.63, wtTime);
+    float tip = 0.514 + 0.28 * sin(turn * 2.35) - 1.63 * sweep;
+    float y = mix(0.291, 0.171, turn) + 0.242 * smoothstep(2.42, 2.91, wtTime);
+    float shine = smoothstep(1.41, 1.62, wtTime) * (1.0 - smoothstep(2.85, 3.38, wtTime));
+    float behind = lon - tip;
+    vec3 glow = wtSpark(vec2(0.305 * behind, h - y), 0.016) * shine;
+
+    float band = h - (0.167 + 0.015 * lon * lon - 0.006 * lon);
+    float width = max(0.0053, 0.45 * pixel);
+    float dots = exp(-band * band / 0.0011) * smoothstep(0.05, 0.4, paint);
+    float trail = smoothstep(-0.06, 0.02, behind) * (1.0 - smoothstep(0.06, 1.54, behind))
+      * smoothstep(1.70, 2.09, wtTime) * (1.0 - smoothstep(2.49, 2.92, wtTime))
+      * (1.0 - smoothstep(0.58, 0.80, lon));
+    glow += trail * (vec3(6.0, 3.8, 1.6) * dots + wtAmber *
+      (1.15 * exp(-band * band / (width * width)) + 0.53 * exp(-band * band / 0.0012)));
+
+    vec2 flower = vec2(0.305 * lon + 0.274, h - 0.413);
+    float r2 = dot(flower, flower);
+    float bloom = smoothstep(2.58, 2.93, wtTime) * (1.0 - smoothstep(2.99, 3.56, wtTime));
+    return glow + bloom * (vec3(6.0, 3.4, 0.74) * ink * exp(-r2 / 0.007225)
+      + 0.55 * wtAmber * exp(-r2 / 0.0036));
+  }
+
+  // Seven points above the upper trim. Link the handle first, then close the bowl.
+  const vec2 wtPoints[7] = vec2[7](
+    vec2(0.191, 0.700), vec2(0.140, 0.734), vec2(0.067, 0.732), vec2(0.003, 0.702),
+    vec2(-0.039, 0.669), vec2(-0.145, 0.676), vec2(-0.180, 0.715)
+  );
+  vec3 wtDipper(float lon, float h, float pixel) {
+    if (h <= 0.633 || h >= 0.802 || abs(lon) > 1.57 || wtTime >= 3.79) return vec3(0.0);
+    vec2 p = vec2(wtPosition.x / wtHeight, h);
+    // Keep fine lines continuous when the whole bauble is only 40–60 pixels wide.
+    float width = max(0.003, 0.45 * pixel);
+    vec3 glow = vec3(0.0);
+    for (int i = 0; i < 7; i++) {
+      vec2 b = wtPoints[i];
+      float age = wtTime - 1.48 - float(i) * 0.146;
+      float lit = smoothstep(0.0, 0.13, age);
+      float pulse = lit * (1.0 - smoothstep(0.13, 0.40, age));
+      float radius = (i == 0 || i == 6) ? 0.012 : 0.0085;
+      glow += wtSpark(p - b, radius * (1.0 + 0.38 * pulse)) * (0.68 * lit + 0.94 * pulse);
+
+      float drawn = smoothstep(0.0, 0.162, i == 0 ? wtTime - 2.455 : age + 0.03);
+      vec2 a = wtPoints[i == 0 ? 3 : i - 1];
+      vec2 v = b - a;
+      vec2 d = p - a - v * clamp(dot(p - a, v) / dot(v, v), 0.0, drawn);
+      float r2 = dot(d, d);
+      glow += drawn * wtAmber * (0.92 * exp(-r2 / (width * width)) + 0.20 * exp(-r2 / 0.000144));
+    }
+    return glow * smoothstep(0.633, 0.66, h) * (1.0 - smoothstep(0.775, 0.802, h))
+      * (1.0 - smoothstep(2.94, 3.79, wtTime));
+  }
+`
+
 // The two-channel mask follows the lettering on the front of the sphere:
 // red is the painted strokes, green is the soft light they cast on the lacquer.
 export function setupWebTechGlow(scene) {
@@ -18,6 +89,7 @@ export function setupWebTechGlow(scene) {
     wtLight: { value: 0 },
     wtTime: { value: 0 },
     wtMotion: { value: 1 },
+    wtConstellation: { value: false },
     wtLetters: { value: new TextureLoader().load(lettersUrl) },
   }
   material.onBeforeCompile = (shader) => {
@@ -29,7 +101,9 @@ export function setupWebTechGlow(scene) {
       .replace('#include <common>', `#include <common>
         varying vec3 wtPosition;
         uniform float wtHeight, wtBottom, wtLight, wtTime, wtMotion;
-        uniform sampler2D wtLetters;`)
+        uniform bool wtConstellation;
+        uniform sampler2D wtLetters;
+        ${finales}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (wtLight > 0.0) {
           float height = (wtPosition.y - wtBottom) / wtHeight;
@@ -66,6 +140,11 @@ export function setupWebTechGlow(scene) {
           float twinkle = pow(0.5 + 0.5 * cos(4.0 * longitude + 11.0 * height - wtTime * 3.4 * wtMotion), 4.0);
           vec3 stars = vec3(1.0, 0.67, 0.28) * ink * sides * (0.12 + 0.83 * twinkle);
           totalEmissiveRadiance += wtLight * (letters + stars);
+          if (wtMotion > 0.0 && wtTime > 1.41 && wtTime < 3.79) {
+            float pixel = min(fwidth(height), 0.02);
+            if (wtConstellation) totalEmissiveRadiance += wtLight * wtDipper(longitude, height, pixel);
+            else totalEmissiveRadiance += wtLight * wtFlourish(longitude, height, diffuseColor.g, ink, pixel);
+          }
         }`)
   }
   material.customProgramCacheKey = () => 'webTechGlow'
@@ -73,10 +152,13 @@ export function setupWebTechGlow(scene) {
 
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let elapsed = null
+  let cycle = 0
   const effect = {
     pulse(playChime) {
       if (elapsed !== null) return false
       elapsed = 0
+      cycle = (cycle + 1) % 3
+      uniforms.wtConstellation.value = cycle === 0
       playChime()
       return !motion.matches
     },

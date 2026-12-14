@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 // Left to right in the painting. Each pair hangs at a similar depth, away from the elephants.
 const pairs = [
-  ['Gingerbread', 'Drop'], ['Heart', 'Ball23'], ['Ball26', 'Ball15'],
+  ['Gingerbread', 'Drop'], ['Heart', 'Ball23'], ['Ball26', 'Ball16'],
   ['FlakeToy', 'Diamond25'], ['Star22', 'SnowToy'], ['WebTech', 'Wood21'],
 ]
 

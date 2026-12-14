@@ -19,13 +19,13 @@ import { setupClocks } from './clock.js'
 import { setupClockDialLight } from './clockDialLight.js'
 import { setupIdleLoops } from './idleLoop.js'
 import { setupCatEyelids } from './catEyelids.js'
+import { createCatPetting } from './windowCat.js'
 import { setupFoundGlow } from './foundGlow.js'
 import { setupFireflies } from './fireflies.js'
 import { setupCandleBlow } from './candleBlow.js'
 import { setupLanternFlare } from './lanternFlare.js'
 import { setupFlameEscape } from './flameEscape.js'
 import { hoverAvailable } from './ClickComparison.jsx'
-import { mittenCursorEnabled } from './mittenCursor.js'
 import { trackHover } from './roomHover.js'
 import { createRoomInteractions } from './roomInteractions.js'
 
@@ -68,7 +68,7 @@ function pickRoomItem(hits, dialLight, globes) {
   return null
 }
 
-export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPress, onContact, inRoom, holdRoom, hoverEnabled, links, bookAt, frame }) {
+export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound, onReady, onPaintedPress, onContact, inRoom, holdRoom, hoverEnabled, links, bookAt, frame }) {
   // the 4th argument reports download progress to the start screen (intro.jsx)
   const gltf = useLoader(SceneLoader, GLB_URL, undefined, reportProgress)
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
@@ -121,6 +121,7 @@ export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPr
   const dialLight = useMemo(() => setupClockDialLight(gltf.scene), [gltf])
   // Cat on the windowsill: sleeps in a loop (breathing, tail), a click wakes it up for a while (idleLoop.js)
   const idles = useMemo(() => setupIdleLoops(gltf.scene, mixer, gltf.animations), [gltf, mixer])
+  const petting = useMemo(() => createCatPetting(gltf.scene, mixer, sceneSounds, catHeart), [gltf, mixer, sceneSounds, catHeart])
   const reactions = useMemo(() => links && createRoomInteractions(gltf.scene, mixer, links), [links, gltf, mixer])
   useLayoutEffect(() => links?.life.register('doll', reactions.restFeet), [links, reactions])
   useLayoutEffect(() => () => {
@@ -171,14 +172,15 @@ export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPr
   const [loadError, setLoadError] = useState(null)
   const hover = useRef(null)
   useEffect(() => {
-    if (!warm || !inRoom || !hoverAvailable || !mittenCursorEnabled) return
-    const tracker = trackHover(gl, camera, gltf.scene, bookAt, hits => pickRoomItem(hits, dialLight, globes))
+    if (!warm || !inRoom || !hoverAvailable) return
+    const tracker = trackHover(gl, camera, gltf.scene, bookAt, hits => pickRoomItem(hits, dialLight, globes), petting, checkGlass)
     hover.current = tracker
     return () => {
       tracker.dispose()
+      petting?.dispose()
       hover.current = null
     }
-  }, [warm, inRoom, bookAt, gl, camera, gltf, dialLight, globes])
+  }, [warm, inRoom, bookAt, gl, camera, gltf, dialLight, globes, petting, checkGlass])
   useLayoutEffect(() => {
     if (!warm || !CACHE_ROOM_SHADOWS) return
     const previous = gl.shadowMap.autoUpdate
@@ -372,6 +374,7 @@ export default function FinderScene({ sceneSounds, onFound, onReady, onPaintedPr
 
   useFrame((state, dt) => {
     if (!warm) return
+    petting?.update(dt)
     mixer.update(dt)
     // Include the frame on which a one-shot reaches its final pose, also when several clips overlap.
     const clipsMoved = clickActions.current.size > 0 || reactions?.moving

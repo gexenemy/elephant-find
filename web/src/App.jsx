@@ -100,6 +100,8 @@ export default function App() {
   }
   const [track, setTrack] = useState(0)
   const background = useRef(null)
+  const catHeart = useRef(null)
+  const checkGlass = useRef(null)
   const books = useRef(null)
   useEffect(() => { music.current.volume = MUSIC_VOLUME }, [])
   useEffect(() => {
@@ -352,7 +354,13 @@ export default function App() {
             <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} links={links} />}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
           {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started} links={links} />}
-          {ready && started && !reveal && !viewCard && !reward && <WindowFrost frame={frame} />}
+          {inRoom && <WindowFrost frame={frame} checkGlass={hover ? checkGlass : null} />}
+          {/* Same little heart as in pairs-cat.svg, visible above the mitten. */}
+          <svg ref={catHeart} className="window-cat-heart" viewBox="64 7 49 43" aria-hidden="true">
+            <path d="M88 46C79 38 62 29 69 17Q76 7 88 17Q101 5 108 18C114 30 95 41 88 46Z"
+              fill="#eb4444" stroke="#ffdb8d" strokeWidth="2.6" />
+            <path d="M74 23Q75 17 81 19" fill="none" stroke="#fff4d2" strokeWidth="3.2" strokeLinecap="round" />
+          </svg>
           {/* live multicoloured garland on the tree (painted bulbs removed from the bg by tools/garland_off.py) */}
           <TreeLights frame={frame} links={links} />
           {/* live fire (on by default, ?fire=0 = off) in the painted fireplace - swaying flame, rising tongues, sparks, breathing light */}
@@ -376,7 +384,7 @@ export default function App() {
           {introEnabled && !ready && !Number.isFinite(params.renderWidth) &&
             <RenderQualityProbe onLimit={setRenderWidth} />}
           <Suspense fallback={null}>
-            <FinderScene sceneSounds={sceneSounds} onReady={onReady} onFound={onFound}
+            <FinderScene sceneSounds={sceneSounds} catHeart={catHeart} checkGlass={checkGlass} onReady={onReady} onFound={onFound}
               onPaintedPress={pressBooks} onContact={feedback ? contact : undefined}
               inRoom={inRoom} holdRoom={holdRoom} hoverEnabled={hover} links={links} bookAt={bookAt} frame={frame} />
           </Suspense>

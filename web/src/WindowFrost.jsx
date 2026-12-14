@@ -5,7 +5,7 @@ import { createFrostTrail } from './windowFrostTrail.js'
 const frostArt = new URL('./windowFrost.webp', import.meta.url).href
 const STROKE_BREAK_MS = 1250
 
-export default function WindowFrost({ frame }) {
+export default function WindowFrost({ frame, checkGlass }) {
   const artRef = useRef(null)
   const canvasRef = useRef(null)
   const soundRef = useRef(null)
@@ -73,12 +73,32 @@ export default function WindowFrost({ frame }) {
     }
 
     function leave() {
+      if (checkGlass) checkGlass.current = null
       pointer = null
       leaveGlass()
     }
+    function resolveGlass(behindCat) {
+      checkGlass.current = null
+      if (behindCat) {
+        sound.pause()
+        leave()
+      } else aim(true)
+    }
+
     function onMove(event) {
       if (event.pointerType === 'touch') return leave()
       pointer = event
+      if (checkGlass) {
+        // The bottom of the glass is behind the 3D cat. Wait for the room's
+        // next hit test there, keeping unoccluded strokes at pointer speed.
+        checkGlass.current = null
+        if (!event.buttons && event.target instanceof HTMLCanvasElement &&
+            event.clientX >= bounds.left && event.clientX < bounds.right &&
+            event.clientY >= bounds.bottom - bounds.height * .15 && event.clientY < bounds.bottom) {
+          checkGlass.current = resolveGlass
+          return
+        }
+      }
       aim(true)
     }
     function reset() {
@@ -91,6 +111,7 @@ export default function WindowFrost({ frame }) {
       sound.pause()
     }
     function blur() {
+      if (checkGlass) checkGlass.current = null
       pointer = null
       reset()
     }
@@ -127,11 +148,12 @@ export default function WindowFrost({ frame }) {
     const observer = new ResizeObserver(measure)
     observer.observe(canvas)
     return () => {
+      if (checkGlass) checkGlass.current = null
       listeners.abort()
       observer.disconnect()
       reset()
     }
-  }, [])
+  }, [checkGlass])
 
   return <>
     <audio ref={soundRef} src="sounds/cue-55.mp3" preload="auto" />

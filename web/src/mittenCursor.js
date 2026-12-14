@@ -73,7 +73,6 @@ function setup() {
     <span class="mc-pose" aria-hidden="true">
       <span class="mc-f mc-base">${fabric}</span>
       ${stitch}
-      <span class="mc-heat"><span class="mc-f mc-copper">${knit}</span></span>
       <span class="mc-f mc-thread">${knit}</span>
     </span>
     <canvas class="mc-tip" width="48" height="48" aria-hidden="true"></canvas>`
@@ -155,26 +154,9 @@ function setup() {
     el.classList.remove('mc-hidden')
   }
   const hide = () => el.classList.add('mc-hidden')
-  // Aim the light from the centre of the knitted palm toward the bright coals.
-  // The hover itself follows the clipped marshmallow button, including its occlusion by UI.
-  const aimAtFire = (e) => {
-    const hearth = e.target.closest?.('.hearth-hit')
-    if (!hearth) return
-    const rect = hearth.getBoundingClientRect()
-    const dx = rect.left + rect.width * 0.50 - (e.clientX - HOT_X + BOX_W * 0.47)
-    const dy = rect.top + rect.height * 0.65 - (e.clientY - HOT_Y + BOX_H * 0.49)
-    const length = Math.max(12, Math.hypot(dx, dy))
-    const nx = dx / length, ny = dy / length
-    el.style.setProperty('--mc-tilt', `rotate(${-10 - 4 * nx}deg) rotateY(${nx * 26}deg) rotateX(${12 - ny * 14}deg)`)
-    el.style.setProperty('--mc-lit-edge', `${47 + 23 * nx}% ${49 + 20 * ny}%`)
-  }
   window.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return hide()
-    aimAtFire(e)
     place(e.clientX, e.clientY)
-  }, { passive: true })
-  window.addEventListener('pointerover', (e) => {
-    if (e.pointerType !== 'touch') aimAtFire(e)
   }, { passive: true })
   document.addEventListener('pointerleave', hide)
   document.documentElement.addEventListener('mouseleave', hide)
@@ -222,7 +204,7 @@ function setup() {
 
   press = (x, y, kind) => {
     const miss = kind === 'miss'
-    // Scale around the tip independently of the hearth's perspective and tilt.
+    // Keep the tip anchored to the click point.
     squeeze?.cancel()
     if (!reduce) {
       squeeze = pose.animate([
