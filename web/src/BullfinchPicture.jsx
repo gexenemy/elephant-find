@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createInvitations, ease, END, HOME, shouldSing } from './bullfinchVisit.js'
+import { emptyPrint, lightPath, paintDeparture, paintWindow } from './bullfinchArt.js'
+import { windowGlassLayout } from './windowGlass.js'
 
 // Coordinates in the 69 × 88 print, taken from the room painting.
 const width = 69, height = 88
@@ -14,7 +17,7 @@ function canvas() {
 
 function cutout(source, path) {
   const layer = canvas()
-  const ctx = layer.getContext('2d')
+  const ctx = layer.getContext('2d', { willReadFrequently: true })
   ctx.clip(path)
   ctx.drawImage(source, 0, 0)
   return layer
@@ -22,7 +25,7 @@ function cutout(source, path) {
 
 function prepareBird(image) {
   const base = canvas()
-  // Only the small working canvas needs CPU pixels. Avoid waiting for the GPU to read them back.
+  // Keep the 69 × 88 print and its cut-outs together on the CPU.
   const ctx = base.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(image, 886, 174, width, height, 0, 0, width, height)
   const face = cutout(base, head)
@@ -64,24 +67,23 @@ function drawPart(ctx, part, x, y, angle, scaleX = 1) {
   ctx.restore()
 }
 
-function ease(t) {
-  t = Math.max(0, Math.min(1, t))
-  return t * t * (3 - 2 * t)
-}
-
 function drawBird(ctx, parts, turn, flap) {
   ctx.drawImage(parts.base, 0, 0)
   drawPart(ctx, parts.feathers, 40, 23, flap)
   drawPart(ctx, parts.face, 46, 20, -0.24 * turn, 1 - 0.15 * Math.min(turn, 1))
 }
 
-export default function BullfinchPicture({ sceneSounds, frame, background, active, links }) {
+export default function BullfinchPicture({ sceneSounds, frame, background, active, links, canVisit, onSecret }) {
   useEffect(() => () => sceneSounds.stop('bullfinch.wav'), [sceneSounds])
   const output = useRef(null)
   const parts = useRef(null)
   const raf = useRef(0)
   const [singing, setSinging] = useState(false)
   const watching = useRef(0)
+  const outside = useRef(null)
+  const spark = useRef(null)
+  const calls = useRef(null)
+  if (!calls.current) calls.current = createInvitations()
   // Prepare the crop when the painting loads, before the intro gives control to the player.
   // Use the same canvas and composite for the resting pose and every moving frame.
   // Switching between the scaled room image and a scaled crop changes pixel sampling.
@@ -90,7 +92,7 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
     if (!image) return
     const init = () => {
       parts.current = prepareBird(image)
-      drawBird(output.current.getContext('2d'), parts.current, 0, 0)
+      drawBird(output.current.getContext('2d', { willReadFrequently: true }), parts.current, 0, 0)
     }
     if (image.complete && image.naturalWidth) init()
     else image.addEventListener('load', init, { once: true })
@@ -131,38 +133,101 @@ export default function BullfinchPicture({ sceneSounds, frame, background, activ
     }
   }, [links])
 
-  const scale = Math.max(frame.fw / 1917, frame.fh / 1080) // .bg uses object-fit: cover
+  useLayoutEffect(() => {
+    if (!canVisit) return
+    const invitations = calls.current
+    function cancel() {
+      const visiting = invitations.visit
+      invitations.clear()
+      if (!visiting) return
+      if (links) links.birdVisit = null
+      cancelAnimationFrame(raf.current)
+      raf.current = 0
+      sceneSounds.stop('bullfinch.wav')
+      if (output.current) drawBird(output.current.getContext('2d'), parts.current, 0, 0)
+      if (outside.current) paintWindow(outside.current, 0, false)
+      if (spark.current) spark.current.style.display = 'none'
+      setSinging(false)
+    }
+    document.addEventListener('visibilitychange', cancel)
+    window.addEventListener('blur', cancel)
+    return () => {
+      document.removeEventListener('visibilitychange', cancel)
+      window.removeEventListener('blur', cancel)
+      cancel()
+    }
+  }, [links, canVisit, sceneSounds])
+
+  const { s: scale, offX, offY } = windowGlassLayout(frame)
   const play = () => {
-    if (raf.current || !parts.current) return
+    if (!parts.current || calls.current.visit) return
+    const start = performance.now()
+    const reduced = canVisit && !links
+    const visit = canVisit && calls.current.invite(start, reduced)
+    // A quick triple tap is also an invitation, without cutting the trill short.
+    if (raf.current && !visit) return
+    if (!raf.current) sceneSounds.play('bullfinch.wav')
+    cancelAnimationFrame(raf.current)
     cancelAnimationFrame(watching.current)
     watching.current = 0
     setSinging(true)
-    sceneSounds.play('bullfinch.wav')
     const ctx = output.current.getContext('2d')
-    const start = performance.now()
+    if (visit) {
+      onSecret?.('bullfinch')
+      if (links) links.birdVisit = visit
+      drawBird(ctx, parts.current, 0, 0)
+      parts.current.paper ??= emptyPrint(output.current)
+    }
+    let paperShown = false
     const tick = now => {
       const t = (now - start) / 1000
-      if (t >= 1.75) {
+      if (visit) {
+        if (shouldSing(visit, t)) sceneSounds.play('bullfinch.wav', { volume: .6, rate: .94 })
+        if (!reduced) lightPath(spark.current, t)
+        paintWindow(outside.current, t, reduced)
+      }
+      if (t >= (visit ? END : 1.75)) {
+        if (visit) {
+          calls.current.clear()
+          if (links) links.birdVisit = null
+        }
         drawBird(ctx, parts.current, 0, 0)
         raf.current = 0
         setSinging(false)
         return
       }
-      const turn = ease(t / 0.38) * (1 - ease((t - 1.12) / 0.63))
-      const flap = (delay, duration) => Math.sin(Math.PI * ease((t - delay) / duration)) ** 2
-      drawBird(ctx, parts.current, turn, 0.37 * flap(0.35, 0.55) + 0.23 * flap(0.90, 0.47))
+      if (visit && t > 1.1 && t < HOME - .82) {
+        if (!paperShown) ctx.drawImage(parts.current.paper, 0, 0)
+        paperShown = true
+      } else {
+        const time = reduced ? 0 : t
+        const turn = ease(time / .38) * (1 - ease((time - 1.12) / .63))
+        const flap = (delay, duration) => Math.sin(Math.PI * ease((time - delay) / duration)) ** 2
+        drawBird(ctx, parts.current, turn, .37 * flap(.35, .55) + .23 * flap(.90, .47))
+        if (visit) paintDeparture(ctx, parts.current.paper, t, reduced)
+      }
       raf.current = requestAnimationFrame(tick)
     }
     raf.current = requestAnimationFrame(tick)
   }
-  return <button data-room-object="" hidden={!active} disabled={!active} aria-disabled={singing} aria-label="Оживить снегиря" onClick={play} style={{
-    position: 'absolute', background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
-    left: (frame.fw - 1917 * scale) / 2 + 876 * scale - frame.ox,
-    top: (frame.fh - 1080 * scale) / 2 + 164 * scale - frame.oy,
-    width: 90 * scale, height: 108 * scale,
-  }}>
-    <canvas ref={output} width={width} height={height} style={{
-      position: 'absolute', left: 10 * scale, top: 10 * scale, width: width * scale, height: height * scale,
-    }} />
-  </button>
+  return <>
+    <div aria-hidden="true" style={{
+      position: 'absolute', left: offX, top: offY, transformOrigin: '0 0', transform: 'scale(' + scale + ')',
+    }}>
+      <canvas ref={outside} width={240} height={360} className="bird-window" style={{
+        position: 'absolute', left: 110, top: 350, width: 120, height: 180,
+      }} />
+      <canvas ref={spark} width={224} height={64} style={{
+        position: 'absolute', display: 'none', width: 112, height: 32, transformOrigin: '96px 16px',
+      }} />
+    </div>
+    <button data-room-object="" hidden={!active} disabled={!active} aria-disabled={singing} aria-label="Оживить снегиря" onClick={play} style={{
+      position: 'absolute', zIndex: 1, pointerEvents: 'auto', background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
+      left: offX + 876 * scale, top: offY + 164 * scale, width: 90 * scale, height: 108 * scale,
+    }}>
+      <canvas ref={output} width={width} height={height} style={{
+        position: 'absolute', left: 10 * scale, top: 10 * scale, width: width * scale, height: height * scale,
+      }} />
+    </button>
+  </>
 }

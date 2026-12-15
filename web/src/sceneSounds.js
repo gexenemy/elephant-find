@@ -1,4 +1,8 @@
 import { FIND_OVERLAP_MS, softenTail } from './findMix.js'
+import { createTreeBells } from './treeBells.js'
+import { createMidnightBells } from './midnightBells.js'
+import { createFoxChimes } from './foxChimes.js'
+import { createGoldChimes } from './goldChimes.js'
 
 // One sound per action, even when several Blender clips move parts of the same toy.
 // The original IDs are stable. Cues 4–15 now include the find motif in the recording.
@@ -337,12 +341,21 @@ export function createSceneSounds() {
     })
   }
 
-  function playClip(name) {
+  const bells = createTreeBells(getContext)
+  const midnight = createMidnightBells(getContext)
+  const fox = createFoxChimes(getContext)
+  const gold = createGoldChimes(getContext)
+
+  function playClip(name, volume) {
     const id = soundForClip[name]
-    if (id) play(id)
+    if (id) play(id, { volume })
   }
 
   function dispose() {
+    bells.stop()
+    midnight.stop()
+    fox.stop()
+    gold.stop()
     controller?.abort()
     controller = null
     warming = false
@@ -354,5 +367,5 @@ export function createSceneSounds() {
     context = undefined
   }
 
-  return { prepare, preload, unlock, play, playClip, stop, dispose, playTap }
+  return { prepare, preload, unlock, play, playClip, stop, dispose, playTap, bells, midnight, fox, gold }
 }

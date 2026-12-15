@@ -124,15 +124,13 @@ function RewardEffects({ returning }) {
   return <canvas ref={ref} className="reward-fx" />
 }
 
-export default function RewardCard({ open, allFound, total, onClose, sceneSounds, entry, onPairs, onExitPairs }) {
+export default function RewardCard({ open, allFound, total, onClose, sceneSounds, entry, onPairs, onExitPairs, unlocked }) {
   // Keep the room paused across transitions, with only one dialog mounted.
   const [saved, setSaved] = useState(null)
-  const [unlocked, setUnlocked] = useState(false)
   const exitPairs = useCallback((round, destination) => {
     const won = round.matched.length === total
-    if (won) setUnlocked(true)
     setSaved(won ? null : round)
-    onExitPairs(destination)
+    onExitPairs(destination, won)
   }, [onExitPairs, total])
 
   // Download each illustration during the preceding activity, never at startup.

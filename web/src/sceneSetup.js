@@ -30,8 +30,8 @@ export const params = (() => {
 export function gameRoot(obj) {
   for (let o = obj; o; o = o.parent) {
     if (o.userData?.game_role === 'hidden_target' || o.userData?.click_through) return o
-    // Only the engine and the elephant's carriage count. Other cars block a click like ordinary scenery.
-    if (o.userData?.train_car && o.name !== 'Train_Loco' && o.name !== 'Train_Car') return null
+    // The empty wagon only joins the train's click area after the elephant has been found.
+    if (o.userData?.train_car && o.name !== 'Train_Loco' && o.name !== 'Train_Car' && !o.parent?.userData.found) return null
   }
   return null
 }

@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { preload } from 'react-dom'
 import * as THREE from 'three'
 import { Canvas, events as fiberEvents, useThree } from '@react-three/fiber'
@@ -11,7 +11,10 @@ import { buildReport } from './debugReport.js'
 import { toggleFullscreen, useFrameLayout } from './frameLayout.js'
 import WindowSnow, { snowEnabled } from './windowSnow.jsx'
 import WindowFrost from './WindowFrost.jsx'
+import { paintCatHeart } from './windowCat.js'
+import WindowAurora from './WindowAurora.jsx'
 import TreeLights from './treeLights.jsx'
+import { createGarlandEcho } from './garlandEcho.js'
 import FireplaceFire, { fireEnabled } from './fireplaceFire.jsx'
 import RewardCard from './rewardCard.jsx'
 import postcardButton from './postcard-button.svg'
@@ -21,11 +24,14 @@ import Intro, { introEnabled } from './intro.jsx'
 import BullfinchPicture from './BullfinchPicture.jsx'
 import CottagePicture from './CottagePicture.jsx'
 import BookcaseSurprises from './BookcaseSurprises.jsx'
+import FoxTraveler from './FoxTraveler.jsx'
+import { createFoxJourney } from './foxJourney.js'
+import { acceptsKey, recordSecret } from './secretShelf.js'
 import FoundPanel from './foundPanel.jsx'
 import './fontTest.js' // test: one font for all live text (?font=off = original fonts, Shift+F = next)
 import { pressMitten, roomPointer, showFoundStitch } from './mittenCursor.js'
 import ClickComparison, { compareClicks, useClickMode } from './ClickComparison.jsx'
-import { CARDS, CardEffectsWarmup, CardReveal, CardViewer } from './cards.jsx'
+import { CARDS, goldCard, CardEffectsWarmup, CardReveal, CardViewer } from './cards.jsx'
 import { createSceneSounds } from './sceneSounds.js'
 import { createCardMusic } from './cardMusic.js'
 
@@ -92,6 +98,10 @@ export default function App() {
   }, [sceneSounds])
   const music = useRef(null)
   const [fanfarePlaying, setFanfarePlaying] = useState(false)
+  const [treePlaying, setTreePlaying] = useState(false)
+  const [secrets, onSecret] = useReducer(recordSecret, [])
+  const [echo] = useState(() => createGarlandEcho(sceneSounds.bells, setTreePlaying, Math.random, onSecret))
+  const garland = useRef(null)
   const controlClick = useRef(null)
   function playControlClick() {
     const sound = controlClick.current
@@ -115,16 +125,19 @@ export default function App() {
   const [track, setTrack] = useState(0)
   const background = useRef(null)
   const catHeart = useRef(null)
+  useLayoutEffect(() => paintCatHeart(catHeart.current), [])
   const checkGlass = useRef(null)
   const books = useRef(null)
+  const [fox] = useState(createFoxJourney)
+  const [openedAt, setOpenedAt] = useState(null)
   useEffect(() => { music.current.volume = MUSIC_VOLUME }, [])
   useEffect(() => {
     const audio = music.current
     const from = audio.volume
-    const to = fanfarePlaying ? MUSIC_VOLUME * 0.18 : MUSIC_VOLUME
+    const to = fanfarePlaying || treePlaying ? MUSIC_VOLUME * 0.18 : MUSIC_VOLUME
     if (from === to) return
     const start = performance.now()
-    const duration = fanfarePlaying ? 240 : 650
+    const duration = fanfarePlaying || treePlaying ? 240 : 650
     let frame
     function fade(now) {
       const t = Math.max(0, Math.min(1, (now - start) / duration))
@@ -133,7 +146,7 @@ export default function App() {
     }
     frame = requestAnimationFrame(fade)
     return () => cancelAnimationFrame(frame)
-  }, [fanfarePlaying])
+  }, [fanfarePlaying, treePlaying])
   const playMusic = useCallback(() => {
     const audio = music.current
     if (!audio || !audio.paused) return
@@ -169,7 +182,8 @@ export default function App() {
   const [waitingCards, setWaitingCards] = useState([]) // IDs waiting for their elephant's animation
   const cardWait = waitingCards.length
   const [cardsToReveal, setCardsToReveal] = useState([])
-  const [viewCard, setViewCard] = useState(null) // id of the card opened from the drawer
+  const [viewCard, setViewCard] = useState(null) // an album card or the secret card
+  const viewingGold = viewCard === goldCard
   // Keep the entire queue pending until the viewer closes, including the first card.
   const reveal = viewCard ? null : cardsToReveal[0]
   const [cardMusic] = useState(createCardMusic)
@@ -208,6 +222,7 @@ export default function App() {
   }, [cardMusic])
   // reward: the greeting card once every elephant is found (rewardCard.jsx); ?reward=1 previews it
   const [reward, setReward] = useState(false)
+  const [pairsWon, setPairsWon] = useState(false)
   const [pairsEntry, setPairsEntry] = useState(null)
   const playingPairs = reward && pairsEntry !== null
   const panelLayer = useRef(null)
@@ -233,16 +248,20 @@ export default function App() {
     }
   }, [playingPairs])
   const [started, setStarted] = useState(false) // start screen passed (intro.jsx)
-  const { mode, setMode, tactile, hover, links } = useClickMode()
+  const { mode, setMode, tactile, hover, links, paws: catPaws, living } = useClickMode(onSecret)
   const inspecting = !!viewCard || reward
   const inRoom = !!ready && started && !reveal && !inspecting
+  const paws = snowEnabled && inRoom && !cardWait ? catPaws : null
+  const [sky] = useState(() => ({ play: null, level: 0, time: 0 }))
+  const canVisit = living && inRoom && !cardWait
+  const aurora = canVisit ? sky : null
   // Finish the elephant animations even if the viewer opened mid-find.
   const holdRoom = !!ready && started && inspecting && !cardWait && !reveal && !params.bloom
   useEffect(() => {
-    if (inRoom && !cardWait) return links?.life.listen()
-  }, [links, inRoom, cardWait])
+    if (inRoom && !cardWait && !treePlaying) return links?.life.listen()
+  }, [links, inRoom, cardWait, treePlaying])
   const feedback = tactile && inRoom
-  const bookAt = useCallback((x, y) => books.current?.rowAt(x, y)?.row, [])
+  const paintedAt = useCallback((x, y) => garland.current?.bulbAt(x, y) ?? books.current?.rowAt(x, y)?.row, [])
 
   // Fiber handles a mesh on the canvas container before React bubbles the
   // same native event to the stage. Only unclaimed presses reach the painting.
@@ -254,17 +273,27 @@ export default function App() {
     if (kind === 'hit' || kind === 'repeat') sceneSounds.playTap(kind === 'repeat')
     pressMitten(event, kind)
   }, [feedback, sceneSounds])
-  const pressBooks = useCallback(event => {
+  const pressPainting = useCallback(event => {
+    if (event.button !== 0 || event.isPrimary === false || handled.current.has(event)) return
+    const bulb = garland.current?.bulbAt(event.clientX, event.clientY, event.pointerType === 'touch')
+    if (bulb != null) {
+      echo.press(bulb, performance.now() / 1000)
+      contact(event, 'bell')
+      return
+    }
     const response = books.current?.press(event)
+    if (response) echo.cancel()
     contact(event, response ?? 'miss')
-  }, [contact])
+  }, [contact, echo])
   function pressStage(e) {
     const event = e.nativeEvent
     if (!roomPointer(event) || handled.current.has(event)) return
     // The painted buttons still activate on click (including keyboard input).
     const button = event.target.closest('[data-room-object]')
-    if (button) contact(event, button.getAttribute('aria-disabled') === 'true' ? 'repeat' : 'hit')
-    else pressBooks(event)
+    if (button) {
+      echo.cancel()
+      contact(event, button.getAttribute('aria-disabled') === 'true' ? 'repeat' : 'hit')
+    } else pressPainting(event)
   }
   const [rewardSeen, setRewardSeen] = useState(false)
   function openPairs(event) {
@@ -273,7 +302,8 @@ export default function App() {
     setReward(true)
   }
   const closeReward = useCallback(() => { setReward(false); setRewardSeen(true) }, [])
-  const closePairs = useCallback(destination => {
+  const closePairs = useCallback((destination, won) => {
+    if (won) setPairsWon(true)
     setPairsEntry(null)
     if (destination === 'room') closeReward()
   }, [closeReward])
@@ -331,9 +361,36 @@ export default function App() {
   const total = ready?.targets.length ?? 1
   totalRef.current = total
   const allFound = !!ready && total > 0 && found.length >= total
+  const canUnlock = acceptsKey(allFound, pairsWon, secrets)
+  useEffect(() => {
+    if (!canUnlock) return
+    sceneSounds.gold.prepare()
+    const stop = () => sceneSounds.gold.stop()
+    document.addEventListener('visibilitychange', stop)
+    window.addEventListener('blur', stop)
+    return () => {
+      document.removeEventListener('visibilitychange', stop)
+      window.removeEventListener('blur', stop)
+      stop()
+    }
+  }, [canUnlock, sceneSounds])
+  useEffect(() => {
+    if (viewingGold) sceneSounds.gold.card()
+    else if (!inRoom) sceneSounds.gold.stop()
+    if (viewingGold) return sceneSounds.gold.stop
+  }, [inRoom, viewingGold, sceneSounds])
+  function unlockShelf(now) {
+    setOpenedAt(now)
+    preload(goldCard.src, { as: 'image' })
+    sceneSounds.fox.stop()
+    sceneSounds.gold.open()
+  }
   useEffect(() => {
     if (allFound) cardMusic.prepareReward()
   }, [allFound, cardMusic])
+  useEffect(() => {
+    if (allFound && reward) sceneSounds.midnight.prepare()
+  }, [allFound, reward, sceneSounds])
   useEffect(() => {
     if (reward && !rewardSeen) return cardMusic.playReward(setFanfarePlaying)
   }, [reward, rewardSeen, cardMusic])
@@ -358,23 +415,30 @@ export default function App() {
       <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
       {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
       <div className="backdrop" hidden={playingPairs} style={{ backgroundImage: `url(${BG})` }} />
-      <div className="stage" inert={!started || reward || !!reveal || !!viewCard} style={{ width: frame.vw, height: frame.vh }}
+      <div className="stage" inert={!started || reward || !!reveal || !!viewCard}
+        style={{ width: frame.vw, height: frame.vh, touchAction: living ? 'pinch-zoom' : undefined }}
         data-tactile={feedback ? '' : undefined} onPointerDown={feedback ? pressStage : undefined}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
           <img ref={background} className="bg" src={BG} alt="" draggable={false} />
-          {ready && started && !reveal && !viewCard && !reward &&
-            <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} links={links} />}
+          {aurora && <WindowAurora frame={frame} background={background} aurora={aurora} reduced={!links} sceneSounds={sceneSounds} onSecret={onSecret} />}
+          <BullfinchPicture sceneSounds={sceneSounds} frame={frame} background={background} links={links}
+            active={!!ready && started} canVisit={canVisit} onSecret={onSecret} />
+          {inRoom &&
+            <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} links={links}
+              journey={canVisit ? fox : null} openedAt={openedAt}
+              onUnlock={canUnlock ? unlockShelf : null} onInspect={() => setViewCard(goldCard)} />}
+          {/* The key stays in the room while cards suspend bookcase interactions. */}
+          {openedAt === null && living && (canVisit || fox.hasKey) &&
+            <FoxTraveler frame={frame} journey={fox} reduced={!links} sceneSounds={sceneSounds}
+              canUnlock={canVisit && canUnlock} />}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
-          {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={inRoom} links={links} />}
-          {inRoom && <WindowFrost frame={frame} checkGlass={hover ? checkGlass : null} />}
+          {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={inRoom} links={links} paws={paws} />}
+          {inRoom && <WindowFrost frame={frame} checkGlass={hover ? checkGlass : null} paws={snowEnabled ? catPaws : null} aurora={aurora} />}
           {/* Same little heart as in pairs-cat.svg, visible above the mitten. */}
-          <svg ref={catHeart} className="window-cat-heart" viewBox="64 7 49 43" aria-hidden="true">
-            <path d="M88 46C79 38 62 29 69 17Q76 7 88 17Q101 5 108 18C114 30 95 41 88 46Z"
-              fill="#eb4444" stroke="#ffdb8d" strokeWidth="2.6" />
-            <path d="M74 23Q75 17 81 19" fill="none" stroke="#fff4d2" strokeWidth="3.2" strokeLinecap="round" />
-          </svg>
+          <canvas ref={catHeart} className="window-cat-heart" width="196" height="172" aria-hidden="true" />
           {/* live multicoloured garland on the tree (painted bulbs removed from the bg by tools/garland_off.py) */}
-          <TreeLights frame={frame} links={links} />
+          <TreeLights ref={garland} frame={frame} links={links} echo={echo}
+            enabled={canVisit && (!treePlaying || echo.active)} />
           {/* live fire (on by default, ?fire=0 = off) in the painted fireplace - swaying flame, rising tongues, sparks, breathing light */}
           {fireEnabled && <FireplaceFire sceneSounds={sceneSounds} frame={frame} interactive={!!ready && started}
             onRoast={links ? () => { links.fireAt = performance.now() / 1000 } : undefined} />}
@@ -384,7 +448,7 @@ export default function App() {
         <Canvas
           frameloop={ready ? 'always' : 'demand'}
           events={tactile && !compareClicks ? roomEvents : undefined}
-          onPointerMissed={feedback ? undefined : pressBooks}
+          onPointerMissed={feedback ? undefined : pressPainting}
           shadows={params.shadows && 'percentage'} // soft PCF shadows on the painting
           dpr={playingPairs ? ready.gl.getPixelRatio() : [Math.min(1, maxDpr), maxDpr]}
           gl={{ alpha: true }} // transparent canvas over the painted room
@@ -397,9 +461,10 @@ export default function App() {
           {introEnabled && !Number.isFinite(params.renderWidth) &&
             <RenderQualityProbe onLimit={setRenderWidth} ready={!!ready} />}
           <Suspense fallback={null}>
-            <FinderScene sceneSounds={sceneSounds} catHeart={catHeart} checkGlass={checkGlass} onReady={onReady} onFound={onFound}
-              onPaintedPress={pressBooks} onContact={feedback ? contact : undefined}
-              inRoom={inRoom} holdRoom={holdRoom} hoverEnabled={hover} links={links} bookAt={bookAt} frame={frame} />
+            <FinderScene sceneSounds={sceneSounds} onTreePlaying={setTreePlaying} onSecret={onSecret} catHeart={catHeart} paws={paws} checkGlass={checkGlass} onReady={onReady} onFound={onFound}
+              onPaintedPress={pressPainting} onContact={feedback ? contact : undefined}
+              inRoom={inRoom} holdRoom={holdRoom} hoverEnabled={hover} links={links} canVisit={canVisit} aurora={aurora}
+              midnightUnlocked={allFound && rewardSeen} paintedAt={paintedAt} echo={echo} frame={frame} />
           </Suspense>
           {params.bloom && (
             <EffectComposer multisampling={4} ref={(c) => (window.__composer = c)}>
@@ -414,7 +479,6 @@ export default function App() {
             </EffectComposer>
           )}
         </Canvas>
-        <BullfinchPicture sceneSounds={sceneSounds} frame={frame} background={background} active={!!ready && started} links={links} />
         {ready && started && <CottagePicture sceneSounds={sceneSounds} frame={frame} links={links} />}
         {!ready && <div className="loading">Загрузка сцены…</div>}
         {ready && (
@@ -462,11 +526,11 @@ export default function App() {
         )}
       </div>
       {!found.length && <CardEffectsWarmup />}
-      {ready && <div ref={panelLayer} inert={!started || reward || !!reveal} style={{ display: 'contents' }}>
+      {ready && <div ref={panelLayer} inert={!started || reward || !!reveal || viewingGold} style={{ display: viewingGold ? 'none' : 'contents' }}>
         <FoundPanel found={found} total={total} last={lastFound}
           sceneSounds={started && !reward ? sceneSounds : null}
           pendingIds={[...waitingCards, ...cardsToReveal.map(card => card.id)]}
-          onOpenCard={setViewCard} pinned={!!viewCard} />
+          onOpenCard={id => setViewCard(CARDS[id])} pinned={!!viewCard && !viewingGold} />
       </div>}
       {reveal && (
         <CardReveal key={reveal.id} id={reveal.id} at={reveal.at} onShow={playCardReveal}
@@ -476,9 +540,9 @@ export default function App() {
           }}
           onDone={finishCardReveal} />
       )}
-      {viewCard && <CardViewer key={viewCard} id={viewCard} onClose={() => setViewCard(null)} />}
+      {viewCard && <CardViewer key={viewCard.src} card={viewCard} onClose={() => setViewCard(null)} />}
       {!playingPairs && <FoundFx ref={fx} sceneSounds={sceneSounds} />}
-      <RewardCard open={reward} allFound={allFound} total={total} onClose={closeReward}
+      <RewardCard open={reward} allFound={allFound} total={total} onClose={closeReward} unlocked={pairsWon}
         sceneSounds={sceneSounds} entry={pairsEntry} onPairs={openPairs} onExitPairs={closePairs} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>

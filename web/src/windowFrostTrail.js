@@ -110,5 +110,13 @@ export function createFrostTrail(canvas) {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
-  return { touch, lift, draw, clear }
+  // Keep the other panes intact when the cat puts its paw against the glass.
+  function clearPane(pane) {
+    const before = blooms.length
+    for (let i = before - 1; i >= 0; i--) {
+      if (blooms[i].pane === pane) blooms.splice(i, 1)
+    }
+    return blooms.length !== before
+  }
+  return { touch, lift, draw, clear, clearPane }
 }

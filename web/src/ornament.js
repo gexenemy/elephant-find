@@ -56,6 +56,41 @@ function getGlintTexture() {
 
 const ornamentSystems = new WeakMap()
 
+// Window light is reflected at about 0.77 of the radius towards the left.
+// The two soft arcs curve with the glass. Leave the elephant and paint in
+// the middle untouched. All three glints share one small, static texture.
+const reflections = new Map([
+  ['Elephant_05_Ornament', .52], ['Tree_Ball23', .48], ['Tree_Ball26', .64],
+])
+function windowReflection() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 96
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  const data = ctx.createImageData(96, 96)
+  const bell = x => Math.exp(-x * x)
+  for (let j = 0; j < 96; j++) {
+    const y = (j - 47.5) / 48
+    for (let i = 0; i < 48; i++) {
+      const x = (47.5 - i) / 48
+      const r = Math.hypot(x, y)
+      const a = Math.atan2(y, x)
+      const edge = .78 + .036 * Math.sin(9 * a)
+      const g = bell((r - edge) / .084) * bell((a + .31) / .56)
+      const v = bell((r - edge + .136) / .106) * bell((a + .04) / .48)
+      const glow = bell((r - .7) / .24) * bell((a + .2) / .58)
+      const k = (j * 96 + i) * 4
+      data.data[k] = 66 * g + 170 * v
+      data.data[k + 1] = 244 * g + 72 * v + 75 * glow
+      data.data[k + 2] = 174 * g + 242 * v + 92 * glow
+      data.data[k + 3] = 255 * Math.max(0, Math.min(1, (.96 - r) / .1))
+    }
+  }
+  ctx.putImageData(data, 0, 0)
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  return map
+}
+
 export function setupOrnaments(scene, gl, camera) {
   if (ornamentSystems.has(scene)) return ornamentSystems.get(scene)
   const items = []
@@ -133,19 +168,46 @@ export function setupOrnaments(scene, gl, camera) {
       scene.add(sp)
       // nearer bulbs: bigger and brighter reflections
       const k = THREE.MathUtils.clamp(dMin / Math.max(0.001, b.dist), 0.35, 1)
-      return { sp, i: b.i, k, n, size: R * (0.34 + 0.3 * k + roughness * 0.45) }
+      return { sp, i: b.i, k, n, color: mat.color.clone(), warm: 0, size: R * (0.34 + 0.3 * k + roughness * 0.45) }
     })
-    items.push({ root, glints, R, local, strength })
+    items.push({ root, glints, R, local, strength, reflection: reflections.get(root.name) })
   })
 
   const c = new THREE.Vector3()
-  const update = (links) => {
+  let skyMap
+  const gold = new THREE.Color(1, .65, .14)
+  const update = (links, aurora, echo) => {
+    const reflected = echo?.active ? echo.reflections : null
     const t = performance.now() / 1000 // the garland canvas runs on the same clock (requestAnimationFrame time)
     for (const it of items) {
       c.copy(it.local)
       it.root.localToWorld(c) // follows a swinging ball (the glints stay on the camera side, they do not spin with it)
+      if (it.reflection && aurora?.level) {
+        if (!it.sky) {
+          // Reuse the garland's compiled sprite program, with no change to the ball material.
+          const mat = it.glints[0].sp.material.clone()
+          skyMap ??= windowReflection()
+          mat.map = skyMap
+          mat.color.set(0xffffff)
+          it.sky = new THREE.Sprite(mat)
+          it.sky.raycast = () => {}
+          it.sky.name = it.root.name + '_Aurora'
+          it.sky.renderOrder = 11
+          it.sky.scale.setScalar(2 * it.R)
+          scene.add(it.sky)
+        }
+        it.sky.visible = true
+        it.sky.position.copy(c)
+        it.sky.material.rotation = .14 * Math.sin(.94 * aurora.time)
+        it.sky.material.opacity = it.reflection * aurora.level * (.84 + .16 * Math.cos(1.26 * aurora.time))
+      } else if (it.sky?.visible) it.sky.visible = false
       for (const g of it.glints) {
-        const I = bulbLevel(g.i, t, links)
+        const I = reflected ? reflected.levels[g.i] : bulbLevel(g.i, t, links)
+        const warm = reflected ? reflected.warmth[g.i] : 0
+        if (g.warm !== warm) {
+          g.sp.material.color.copy(g.color).lerp(gold, warm)
+          g.warm = warm
+        }
         g.sp.position.copy(c).addScaledVector(g.n, it.R * 1.01)
         g.sp.material.opacity = Math.min(1, (0.1 + 0.9 * I) * (0.45 + 0.55 * g.k) * it.strength)
         g.sp.scale.setScalar(g.size * (0.75 + 0.35 * Math.min(I, 1.4)))

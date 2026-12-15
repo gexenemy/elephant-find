@@ -6,6 +6,10 @@ import { applyBlenderCamera } from './blenderCamera.js'
 import { gameRoot, isTreeCanopy, params, prepareHybrid, prepareScene } from './sceneSetup.js'
 import { interactiveRoot, setupSnowGlobes } from './snowGlobe.js'
 import { setupTrains } from './train.js'
+import { createTrainTrip } from './trainTrip.js'
+import { createTreeSong } from './treeSong.js'
+import { createTreeNotes } from './treeNotes.js'
+import { HIGH_FIVE_SOUND } from './highFive.js'
 import { setupOrnaments } from './ornament.js'
 import { closeOrnamentLoops } from './ornamentLoops.js'
 import { setupSparkles } from './sparkle.js'
@@ -18,9 +22,13 @@ import { setupWebTechGlow } from './webTechGlow.js'
 import { setupGoldShimmer } from './goldShimmer.js'
 import { setupClocks } from './clock.js'
 import { setupClockDialLight } from './clockDialLight.js'
+import { createMidnight } from './midnight.js'
+import { createMidnightToys } from './midnightToys.js'
 import { setupIdleLoops } from './idleLoop.js'
 import { setupCatEyelids } from './catEyelids.js'
 import { createCatPetting } from './windowCat.js'
+import { createFeeding } from './feedCat.js'
+import { birdLook } from './bullfinchVisit.js'
 import { setupFoundGlow } from './foundGlow.js'
 import { setupFireflies } from './fireflies.js'
 import { setupCandleBlow } from './candleBlow.js'
@@ -71,7 +79,7 @@ function pickRoomItem(hits, dialLight, globes) {
     if (object.userData.hybrid_role === 'occluder') return null
     if (dialLight?.root.getObjectById(object.id)) return { kind: 'clock', root: dialLight.root }
     const toy = interactiveRoot(object)
-    if (toy?.userData.interactive === 'anim') return { kind: 'toy', root: toy }
+    if (toy?.userData.interactive === 'anim') return { kind: 'toy', root: toy, object }
     const globe = toy && globes.find(g => g.root === toy)
     if (globe) return { kind: 'globe', root: toy, globe }
     return { kind: 'blocked' }
@@ -79,7 +87,7 @@ function pickRoomItem(hits, dialLight, globes) {
   return null
 }
 
-export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound, onReady, onPaintedPress, onContact, inRoom, holdRoom, hoverEnabled, links, bookAt, frame }) {
+export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws, checkGlass, onFound, onReady, onPaintedPress, onContact, onSecret, inRoom, holdRoom, hoverEnabled, links, canVisit, aurora, midnightUnlocked, paintedAt, echo, frame }) {
   // the 4th argument reports download progress to the start screen (intro.jsx)
   const gltf = useLoader(SceneLoader, GLB_URL, undefined, reportProgress)
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
@@ -99,6 +107,20 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   const globes = useMemo(() => setupSnowGlobes(gltf.scene), [gltf])
   // Toy train: its cars dissolve while they pass behind the painted tree (see train.js)
   const trains = useMemo(() => setupTrains(gltf.scene), [gltf])
+  const trip = useMemo(() => createTrainTrip(gltf, mixer, globes, sceneSounds, onSecret),
+    [gltf, mixer, globes, sceneSounds, onSecret])
+  useLayoutEffect(() => {
+    const hide = () => { if (document.hidden) trip?.cancel() }
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      document.removeEventListener('visibilitychange', hide)
+      trip?.dispose()
+    }
+  }, [trip])
+  const notes = useMemo(() => createTreeNotes(gltf.scene, links), [gltf, links])
+  const song = useMemo(() => createTreeSong(sceneSounds.bells, notes, onTreePlaying, onSecret),
+    [sceneSounds, notes, onTreePlaying, onSecret])
+  useLayoutEffect(() => () => notes.dispose(), [notes])
   const set = useThree((s) => s.set)
   const size = useThree((s) => s.size)
   const dpr = useThree((s) => s.viewport.dpr)
@@ -159,7 +181,38 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   // Cat on the windowsill: sleeps in a loop (breathing, tail), a click wakes it up for a while (idleLoop.js)
   const idles = useMemo(() => setupIdleLoops(gltf.scene, mixer, gltf.animations), [gltf, mixer])
   const petting = useMemo(() => createCatPetting(gltf.scene, mixer, sceneSounds, catHeart), [gltf, mixer, sceneSounds, catHeart])
+  const feeding = useMemo(() => createFeeding(gltf.scene, camera, gl.domElement, petting, onSecret),
+    [gltf, camera, gl, petting, onSecret])
+  useLayoutEffect(() => () => feeding?.dispose(), [feeding])
   const reactions = useMemo(() => links && createRoomInteractions(gltf.scene, mixer, links), [links, gltf, mixer])
+  const toys = useMemo(() => createMidnightToys(gltf.scene, links, reactions), [gltf, links, reactions])
+  const midnight = useMemo(() => createMidnight(sceneSounds.midnight, aurora, toys, onTreePlaying),
+    [sceneSounds, aurora, toys, onTreePlaying])
+  useLayoutEffect(() => () => toys.dispose(), [toys])
+  useLayoutEffect(() => {
+    if (!canVisit) return
+    const stopInput = () => {
+      echo.cancel()
+      feeding?.cancel()
+      if (midnight.active) {
+        midnight.cancel()
+        // A hidden tab may not get another animation frame to reset the dial.
+        clocks.update()
+        dialLight?.update()
+      }
+    }
+    const cancel = () => { stopInput(); song.cancel() }
+    const escape = e => { if (e.key === 'Escape') stopInput() }
+    window.addEventListener('keydown', escape)
+    window.addEventListener('blur', cancel)
+    document.addEventListener('visibilitychange', cancel)
+    return () => {
+      window.removeEventListener('keydown', escape)
+      window.removeEventListener('blur', cancel)
+      document.removeEventListener('visibilitychange', cancel)
+      cancel()
+    }
+  }, [feeding, song, midnight, clocks, dialLight, canVisit, echo])
   useLayoutEffect(() => links?.life.register('doll', reactions.restFeet), [links, reactions])
   useLayoutEffect(() => () => {
     if (!reactions) return
@@ -215,15 +268,17 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   const [loadError, setLoadError] = useState(null)
   const hover = useRef(null)
   useEffect(() => {
-    if (!warm || !inRoom || !hoverAvailable) return
-    const tracker = trackHover(gl, camera, gltf.scene, bookAt, hits => pickRoomItem(hits, dialLight, globes), petting, checkGlass)
+    if (!warm || !inRoom) return
+    const tracker = hoverAvailable
+      ? trackHover(gl, camera, gltf.scene, paintedAt, hits => pickRoomItem(hits, dialLight, globes), petting, checkGlass)
+      : null
     hover.current = tracker
     return () => {
-      tracker.dispose()
+      tracker?.dispose()
       petting?.dispose()
       hover.current = null
     }
-  }, [warm, inRoom, bookAt, gl, camera, gltf, dialLight, globes, petting, checkGlass])
+  }, [warm, inRoom, paintedAt, gl, camera, gltf, dialLight, globes, petting, checkGlass])
   useLayoutEffect(() => {
     if (!warm || !CACHE_ROOM_SHADOWS) return
     // Three renders point-light shadows before updating the root's light counts.
@@ -331,13 +386,14 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   }
   const founds = useRef([])
 
-  const playClickClip = (clip, root) => {
+  const playClickClip = (clip, root, musical = false) => {
     const action = mixer.clipAction(clip)
     action.setLoop(THREE.LoopOnce, 1)
     action.clampWhenFinished = true
     action.reset().play()
     clickActions.current.set(action, CACHE_ROOM_SHADOWS && needsShadowUpdates(gltf.scene, root, clip))
-    sceneSounds.playClip(clip.name)
+    // Keep the deer's hooves and just the sparkle of the star's much higher bell.
+    sceneSounds.playClip(clip.name, musical ? (clip.name === 'Star22Pulse' ? 0.025 : 0.15) : undefined)
     return action
   }
 
@@ -375,7 +431,8 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
   // last pose (the teddy opens its cloak: shape keys of Teddy_Cloak + a little bounce of the bear).
   // With anim_repeat (gingerbread man on the tree: a twirl on its thread) every click replays the clips, but only
   // after the previous run has finished; such clips must end in the pose they start from.
-  const playOnce = (toy) => {
+  const playOnce = (toy, musical) => {
+    if ((toy === feeding?.plate && feeding.busy) || (toy === petting?.root && petting.feeding)) return 'repeat'
     if (toy.userData.candy) {
       if (!candies.bite(toy)) return 'repeat'
       const remaining = remainingCrunchVariants.current
@@ -438,23 +495,34 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
     for (const n of names) {
       const clip = THREE.AnimationClip.findByName(gltf.animations, n)
       if (!clip) continue
-      toy.userData.__actions.push(playClickClip(clip, toy))
+      toy.userData.__actions.push(playClickClip(clip, toy, musical))
       if (clip.name === 'GingerTwirl') sceneSounds.play('gingerbread-thread.mp3')
     }
     if (toy.userData.anim_idle) idles.onPlay(toy)
-    if (toy.name === 'Window_Cat40_Root') sceneSounds.play('cat_meow.mp3')
+    if (toy.name === 'Window_Cat40_Root') {
+      sceneSounds.play('cat_meow.mp3')
+      if (paws) {
+        sceneSounds.stop(HIGH_FIVE_SOUND)
+        sceneSounds.preload(HIGH_FIVE_SOUND)
+        paws.begin(performance.now() / 1000)
+      }
+    }
     return 'hit'
   }
 
   useFrame((state, dt) => {
     if (!warm) return
-    petting?.update(dt)
+    const visit = inRoom && links?.birdVisit
+    const watching = petting?.update(dt, visit && !document.hidden ? birdLook(visit, performance.now()) : 0)
+    const travelling = trip?.update(dt, canVisit, !links)
+    const midnightTime = midnight.active ? midnight.update(performance.now() / 1000) : null
     mixer.update(dt)
     // Flowers open independently. The candy stays visible after the elephant is found.
     for (const part of scaledParts) part.visible = primeParts.current || !atHiddenScale(part.scale)
     // Include the frame on which a one-shot reaches its final pose, also when several clips overlap.
-    const clipsMoved = clickActions.current.size > 0 || reactions?.moving
-    let casterMoved = pops.current.length > 0
+    const clipsMoved = watching || clickActions.current.size > 0 || reactions?.moving
+    let casterMoved = travelling || pops.current.length > 0
+    if (feeding?.update()) casterMoved = true
     if (reactions?.update()) casterMoved = true
     for (const [action, casts] of clickActions.current) {
       if (casts) casterMoved = true
@@ -463,7 +531,8 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
     updateCatEyelids()
     idles.update()
     trains.update()
-    ornaments.update(links)
+    if (canVisit) song.update(performance.now() / 1000)
+    ornaments.update(links, aurora, echo)
     sparkles.update(dt)
     auras.update(dt)
     glows.update(dt)
@@ -472,8 +541,8 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
     berries.update(dt)
     webTech?.update(dt)
     shimmers.update(dt)
-    clocks.update()
-    dialLight?.update()
+    clocks.update(midnightTime, !links)
+    dialLight?.update(midnightTime, !links)
     // Candle flicker: a few incommensurate sines = soft, never-repeating breathing of the light and its halo.
     const t = state.clock.elapsedTime
     for (const g of globes) {
@@ -556,16 +625,39 @@ export default function FinderScene({ sceneSounds, catHeart, checkGlass, onFound
     if (params.debug) console.log('click hits:', e.intersections.map((h) => h.object.name).join(', '))
     const item = pickRoomItem(e.intersections, dialLight, globes)
     const event = e.nativeEvent
+    if (item) echo.cancel()
+    // The second E counts even while the red star is still swinging.
+    const musical = canVisit && !midnight.active && song.press(item?.root?.name, performance.now() / 1000)
     if (!item) return onPaintedPress(event)
     if (item.kind === 'target') {
       onContact?.(event, item.root.userData.found ? 'repeat' : 'found')
-      markFound(item.root, { x: event.clientX, y: event.clientY })
+      if (!item.root.userData.found) markFound(item.root, { x: event.clientX, y: event.clientY })
+      else if (canVisit && item.root === trip?.root) trip.start(!links)
     } else {
       let response = 'hit'
-      if (item.kind === 'clock') dialLight.play(sceneSounds)
-      else if (item.kind === 'toy') {
+      if (item.kind === 'clock') {
+        if (canVisit && midnightUnlocked) {
+          if (midnight.active) response = 'repeat'
+          else {
+            song.cancel()
+            sceneSounds.stop(3)
+            if (midnight.play(performance.now() / 1000)) onSecret?.('midnight')
+          }
+        } else dialLight.play(sceneSounds)
+      } else if (item.kind === 'toy') {
         reactions?.cancel(item.root)
-        response = playOnce(item.root)
+        if (canVisit && item.root === feeding?.plate && !feeding.busy && petting.canFeed &&
+            (item.object === feeding.fish || event.pointerType === 'touch') && event.isPrimary &&
+            !item.root.userData.__actions?.some(action => action.isRunning())) {
+          // Claim the press and give immediate mitten feedback. Only a tap
+          // should play the two jumps and the accompanying candle reaction.
+          onContact?.(event, 'hit')
+          feeding.begin(event, !links, () => {
+            if (playOnce(item.root) === 'hit') reactions?.respond(item.root)
+          })
+          return
+        }
+        response = playOnce(item.root, musical)
         if (inRoom && response === 'hit') reactions?.respond(item.root)
       } else if (item.kind === 'globe') {
         item.globe.shake()

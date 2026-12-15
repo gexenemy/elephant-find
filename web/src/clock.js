@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { midnightTurns } from './midnight.js'
 
 /**
  * Real-time clock hands (Blender: custom property clock_hand = 'hour' | 'minute' | 'second' on each hand object,
@@ -24,7 +25,7 @@ export function setupClocks(scene) {
     x = Math.min(1, Math.max(0, x))
     return 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2
   }
-  const update = () => {
+  const update = (midnight = null, reduced = false) => {
     if (!hands.length) return
     const now = new Date()
     const ms = now.getMilliseconds() / 1000
@@ -33,7 +34,9 @@ export function setupClocks(scene) {
     const h = (now.getHours() % 12) + m / 60
     const sec = s - 1 + ease(ms / TICK)
     for (const it of hands) {
-      const turns = it.kind === 'hour' ? h / 12 : it.kind === 'minute' ? m / 60 : sec / 60
+      let turns = it.kind === 'hour' ? h / 12 : it.kind === 'minute' ? m / 60 : sec / 60
+      if (midnight === null) it.start = turns
+      else turns = midnightTurns(it.kind, it.start ?? turns, turns, midnight, reduced)
       it.q.setFromAxisAngle(it.axis, turns * Math.PI * 2)
       it.o.quaternion.copy(it.base).multiply(it.q)
     }

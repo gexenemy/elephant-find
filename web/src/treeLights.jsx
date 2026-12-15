@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef } from 'react'
+import { ECHO_KEYS, GOLD_SECONDS, pickBulb } from './garlandEcho.js'
 
 /**
  * Live multicoloured Christmas lights on the painted tree.
@@ -92,7 +93,8 @@ function baseLevel(i, t) {
 function wave(i, t, links) {
   if (!links || MODE === 'steady') return 0
   const u = (t - links.waveAt - Math.abs(i - links.bulb) * 0.032) / 0.42
-  return u > 0 && u < 1 ? Math.sin(Math.PI * u) ** 2 : 0
+  const crest = u > 0 && u < 1 ? Math.sin(Math.PI * u) ** 2 : 0
+  return links.songWave ? Math.max(crest, links.songWave(i, t)) : crest
 }
 
 const lift = (level, crest) => level + Math.max(0, 1.16 - level) * crest
@@ -123,7 +125,36 @@ function makeIntensity(n) {
   }
 }
 
-export default function TreeLights({ frame, links }) {
+const GOLD = [255, 166, 35]
+const ramp = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
+
+// A single long point of light for the call. Four gilded settings open
+// together for the reply, so the turn is readable with the audio off.
+function star(c, x, y, r) {
+  c.beginPath()
+  c.moveTo(x, y - r)
+  c.quadraticCurveTo(x + r * .08, y - r * .1, x + r * .76, y)
+  c.quadraticCurveTo(x + r * .08, y + r * .1, x, y + r)
+  c.quadraticCurveTo(x - r * .08, y + r * .1, x - r * .76, y)
+  c.quadraticCurveTo(x - r * .08, y - r * .1, x, y - r)
+  c.fill()
+}
+
+function setting(c, x, y, k, open) {
+  const r = 17 * k
+  c.globalAlpha = open
+  c.lineWidth = 1.65 * k
+  c.strokeStyle = '#ffdb83'
+  c.beginPath()
+  c.arc(x, y, r, 0, Math.PI * 2)
+  c.stroke()
+  c.fillStyle = '#fff5c3'
+  star(c, x, y - r, 6 * k)
+  star(c, x, y + r, 4 * k)
+  c.globalAlpha = 1
+}
+
+export default function TreeLights({ frame, links, ref, echo, enabled }) {
   const glowRef = useRef(null)
   const coreRef = useRef(null)
 
@@ -134,6 +165,17 @@ export default function TreeLights({ frame, links }) {
   const top = offY + BOX.y0 * s
   const w = (BOX.x1 - BOX.x0) * s
   const h = (BOX.y1 - BOX.y0) * s
+
+  useImperativeHandle(ref, () => ({
+    bulbAt(clientX, clientY, touch) {
+      if (!enabled) return null
+      const rect = coreRef.current.getBoundingClientRect()
+      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null
+      const scale = rect.width / (BOX.x1 - BOX.x0)
+      return pickBulb(BULBS, BOX.x0 + (clientX - rect.left) / scale,
+        BOX.y0 + (clientY - rect.top) / scale, scale, touch, echo.active)
+    },
+  }), [enabled, echo])
 
   useEffect(() => {
     const gcv = glowRef.current
@@ -152,55 +194,122 @@ export default function TreeLights({ frame, links }) {
     wire.height = ccv.height
     drawWireRepairs(wire.getContext('2d'), k)
     const sprites = PALETTE.map((col) => glowSprite(col))
+    const gold = glowSprite(GOLD)
+    const levels = new Float32Array(BULBS.length)
+    const warmth = new Float32Array(BULBS.length)
+    echo.reflections = { levels, warmth }
     const intensity = makeIntensity(BULBS.length)
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    let raf = 0
+    const still = reduce || MODE === 'steady'
+    let raf = 0, dirty = true
+
+    echo.redraw = () => {
+      dirty = true
+      if (!raf) raf = requestAnimationFrame(draw)
+    }
 
     const draw = (now) => {
       const t = now / 1000
+      echo.update(t)
+      raf = !still || echo.active ? requestAnimationFrame(draw) : 0
+      if (still && !dirty) return
+      dirty = false
+      const { phase, lit: struck } = echo
+      const age = Math.max(0, t - echo.at)
+      const win = phase === 'gold'
+      const fade = win && !still ? ramp((GOLD_SECONDS - age) / .86) : 1
+      const hush = phase === 'prepare' && !still ? ramp(age / .36) : fade
+      const open = phase === 'listen' ? (still || struck != null ? 1 : ramp(age / .16)) : 0
       g.clearRect(0, 0, gcv.width, gcv.height)
       c.clearRect(0, 0, ccv.width, ccv.height)
+      if (win) c.globalAlpha = 1 - .84 * fade
       c.drawImage(wire, 0, 0)
+      c.globalAlpha = 1
       g.globalCompositeOperation = 'lighter' // colours of neighbouring bulbs add up on the needles
       for (let i = 0; i < BULBS.length; i++) {
         const [bx, by] = BULBS[i]
-        const ci = i % PALETTE.length
-        const col = PALETTE[ci]
-        const crest = reduce ? 0 : wave(i, t, links)
-        const I = reduce ? 1 : lift(intensity(i, t), crest)
+        const missed = phase === 'retry' && i === struck
+        const ci = missed ? 0 : i % PALETTE.length
+        let col = PALETTE[ci]
+        const crest = reduce || echo.active ? 0 : wave(i, t, links)
+        let I = reduce ? 1 : lift(intensity(i, t), crest)
+        let key = false, accent = 0, warm = 0, shine = 0
+        if (echo.active) {
+          key = ECHO_KEYS.includes(i)
+          if (win) {
+            const delay = .1 + (BULBS.length - 1 - i) * .022
+            warm = still ? 1 : ramp((age - delay) / .5) * fade
+            shine = still ? .18 : Math.max(0, Math.cos(3.1 * age + i * 2.4)) ** 8
+          } else if (key && phase === 'correct') {
+            warm = still ? 1 : ramp((age - .08) / .22) * ramp((.93 - age) / .44)
+          }
+          if (i === struck && phase !== 'retry') {
+            const duration = phase === 'show' ? .61 : .37
+            accent = still ? (phase === 'show' || phase === 'listen' ? 1 : 0)
+              : ramp(age / .075) * ramp((duration - age) / (duration * .58))
+          }
+          const base = key ? (phase === 'retry' ? .18 : .35 + .38 * open) : .11
+          I += (base - I) * hush
+          if (missed) I += still ? .65 : .8 * ramp((.7 - age) / .6)
+          I += (1.03 + .3 * shine - I) * warm
+          I += (1.6 - I) * accent
+          levels[i] = I
+          warmth[i] = warm
+          if (warm) col = col.map((v, j) => v + (GOLD[j] - v) * warm)
+        }
         const x = (bx - BOX.x0) * k
         const y = (by - BOX.y0) * k
         // wide soft spill on the needles ("otbleski")
-        const rs = SPILL_R * k
-        g.globalAlpha = Math.min(1, 0.42 * I)
-        g.drawImage(sprites[ci], x - rs, y - rs, rs * 2, rs * 2)
+        const rs = SPILL_R * k * (1 + .22 * warm + .28 * accent)
+        g.globalAlpha = Math.min(1, 0.42 * I) * (1 - warm)
+        if (warm < 1) g.drawImage(sprites[ci], x - rs, y - rs, rs * 2, rs * 2)
+        if (warm) {
+          g.globalAlpha = (.32 + .11 * shine) * warm
+          g.drawImage(gold, x - rs, y - rs, rs * 2, rs * 2)
+        }
         // the glow around the bulb
-        const rg = GLOW_R * k * (0.75 + 0.35 * Math.min(I, 1.6))
-        g.globalAlpha = Math.min(1, 1.0 * I)
-        g.drawImage(sprites[ci], x - rg, y - rg, rg * 2, rg * 2)
+        const rg = GLOW_R * k * (0.75 + 0.35 * Math.min(I, 1.6) + .75 * accent)
+        g.globalAlpha = Math.min(1, I) * (1 - warm)
+        if (warm < 1) g.drawImage(sprites[ci], x - rg, y - rg, rg * 2, rg * 2)
+        if (warm) {
+          g.globalAlpha = warm
+          g.drawImage(gold, x - rg, y - rg, rg * 2, rg * 2)
+        }
         if (crest) {
           g.globalAlpha = 0.55 * crest
           g.drawImage(sprites[5], x - rg, y - rg, rg * 2, rg * 2)
         }
         // the bulb itself: dark coloured glass when dim, white-hot centre when bright
-        const r = CORE_R * k
+        const r = CORE_R * k * (1 + (key && !win ? .67 * hush : 0) + .8 * accent)
         const lit = Math.min(I, 1)
         const flash = Math.max(0, I - 1)
         const gr = c.createRadialGradient(x - r * 0.25, y - r * 0.3, 0, x, y, r)
         gr.addColorStop(0, rgb(mixW(col, 0.25 + 0.55 * lit + 0.2 * flash), 0.35 + 0.65 * lit))
         gr.addColorStop(0.6, rgb(col, 0.3 + 0.7 * lit))
-        gr.addColorStop(1, rgb(col, 0.18 + 0.5 * lit))
+        gr.addColorStop(1, rgb(col, 0.18 + 0.5 * lit + .28 * warm))
         c.fillStyle = gr
         c.beginPath()
         c.ellipse(x, y, r, r * 1.15, 0, 0, Math.PI * 2)
         c.fill()
+        if (key && open) setting(c, x, y, k, open)
+        if (accent || warm) {
+          c.fillStyle = '#fffee3'
+          star(c, x, y, k * Math.max(29 * accent, warm * (4 + 16 * shine)))
+          if (win && shine > .12) {
+            const side = i % 2 ? 1 : -1
+            star(c, x + 12 * k, y + side * 19 * k, k * warm * 6 * shine)
+            star(c, x - 14 * k, y - side * 9 * k, k * warm * 3 * shine)
+          }
+        }
       }
       g.globalAlpha = 1
-      if (!reduce && MODE !== 'steady') raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
-  }, [w, h, s, links])
+    return () => {
+      cancelAnimationFrame(raf)
+      echo.redraw = echo.reflections = null
+    }
+  }, [w, h, s, links, echo])
 
   const style = { position: 'absolute', left, top, width: w, height: h, pointerEvents: 'none' }
   return (

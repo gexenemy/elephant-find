@@ -78,6 +78,7 @@ export function createRoomInteractions(scene, mixer, links) {
   }
   const cat = scene.userData.__idles?.find(item => item.root.name === 'Window_Cat40_Root')
   const fish = scene.getObjectByName('Table_FishPlate')
+  const serving = fish?.getObjectByName('Table_FishPlate_Fish')
   const doll = scene.getObjectByName('Shelf_Toy35_Root')
   const active = new Map()
   let refresh = false
@@ -102,10 +103,17 @@ export function createRoomInteractions(scene, mixer, links) {
     return () => cancel(doll)
   }
 
+  // Only release our own swing. A real click can replace it before midnight ends.
+  function chime(root, degrees) {
+    if (active.has(root) || root.userData.__actions?.some(a => a.isRunning())) return
+    play(root, [swing(root.name, degrees, 0, 1.85)])
+    const response = active.get(root)
+    return () => { if (active.get(root) === response) cancel(root) }
+  }
+
   function respond(source) {
-    if (source === cat?.root) links.catAt = performance.now() / 1000
     if (source === fish) links.fish = fish.userData.__actions.find(a => a.getClip().name === 'FishFlop')
-    if (source.name === 'Table_CookiePlate' && fish && !active.has(fish) &&
+    if (source.name === 'Table_CookiePlate' && serving?.visible && !active.has(fish) &&
         !fish.userData.__actions?.some(a => a.isRunning())) {
       play(fish, [waveBack()])
     }
@@ -142,5 +150,5 @@ export function createRoomInteractions(scene, mixer, links) {
     for (const root of active.keys()) cancel(root)
   }
 
-  return { respond, cancel, restFeet, update, dispose, get moving() { return active.size > 0 } }
+  return { respond, cancel, restFeet, chime, update, dispose, get moving() { return active.size > 0 } }
 }

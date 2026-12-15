@@ -42,7 +42,7 @@ export function hoverTargets(scene) {
 
 const HOVER_DELAY = 0.055
 
-export function trackHover(gl, camera, scene, bookAt, pick, petting, checkGlass) {
+export function trackHover(gl, camera, scene, paintedAt, pick, petting, checkGlass) {
   const canvas = gl.domElement
   const stage = canvas.closest('.stage')
   const ray = new Raycaster()
@@ -88,9 +88,9 @@ export function trackHover(gl, camera, scene, bookAt, pick, petting, checkGlass)
     ray.intersectObjects(targets, false, hits)
     const item = pick(hits)
     checkGlass.current?.(!!petting && item?.root === petting.root)
-    // Only an open ray can reach the painted books. Finished objects
+    // Only an open ray can reach the painted books or bulbs. Finished objects
     // still block the pointer, even though their interaction is over.
-    if (!item) return bookAt(x, y) ?? null
+    if (!item) return paintedAt(x, y) ?? null
     if (item.kind === 'blocked') return null
     const data = item.root.userData
     if (item.kind === 'target' && data.found) return null

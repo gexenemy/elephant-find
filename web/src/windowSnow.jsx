@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { prepareSleighMotion } from './sleighMotion.js'
 import { PAW_SOUNDS } from './sceneSounds.js'
-import { BOX, PANES, windowGlassLayout } from './windowGlass.js'
+import { BOX, PANES, windowGlassLayout, windowPaneAt } from './windowGlass.js'
+import { FIRST_AT, HIGH_FIVE_SOUND, HOLD, LAST, PRINTS, REPLY_DURATION, STEP } from './highFive.js'
+import { highFive, invitation } from './highFiveArt.js'
 
 /**
  * Light snow behind the window glass of the painted room, glinting in the moonlight.
@@ -80,13 +82,8 @@ function drawStar(ctx, k, age) {
 
 // Alternate paws on the actual panes, starting just above the sleeping cat.
 const PAW_FADE_IN = 0.13
-const steps = [
-  // Each position has its own sound, alternating the weight of the paws.
-  [65, 442, -0.21], [89, 408, 0.38], [79, 373, 0.2],
-  [133, 328, 0.58], [155, 296, 0.15], [139, 262, -0.28],
-]
-let paw
-function drawPaws(ctx, k, age, audibleFrom) {
+let paw, replyClip
+function drawPaws(ctx, k, now, paws, audibleFrom) {
   if (!paw) {
     paw = new Path2D('M-9 5 Q-8 2 -5 0 C-3 -5 3 -5 5 0 Q11 5 8 8 C5 11 2 7 0 8 C-3 8 -10 12 -9 5Z')
     for (const [x, y, angle] of [[-9, -4, -0.5], [-3.4, -9, -0.2], [3.4, -9, 0.2], [9, -4, 0.5]]) {
@@ -94,19 +91,24 @@ function drawPaws(ctx, k, age, audibleFrom) {
       paw.ellipse(x, y, 2.65, 3.8, angle, 0, Math.PI * 2)
     }
   }
+  const replyAge = paws.reply === null ? -1 : now - paws.reply
   let sound
-  for (let i = 0; i < steps.length; i++) {
-    const start = i * 0.28
-    const t = age - start
-    if (t <= 0 || t >= 1.65) continue
-    const [x, y, angle] = steps[i]
+  for (let i = paws.reduced ? LAST : 0; i < PRINTS.length; i++) {
+    const start = paws.start + FIRST_AT + i * STEP
+    const t = now - start
+    const final = i === LAST
+    const life = final ? HOLD : 1.65
+    if (t <= 0 || t >= life) continue
+    const [x, y, angle] = PRINTS[i]
     // Only the print fading in can sound. Never replay older steps after a stall.
-    if (start >= audibleFrom && t < PAW_FADE_IN) sound = PAW_SOUNDS[i]
-    const opacity = Math.min(1, t / PAW_FADE_IN) * Math.min(1, (1.65 - t) / 0.9)
+    if (!paws.reduced && start >= audibleFrom && t < PAW_FADE_IN) sound = PAW_SOUNDS[i]
+    if (final && replyAge >= 0.1) continue
+    const opacity = Math.min(1, t / PAW_FADE_IN, (life - t) / (final ? .43 : .9))
     ctx.save()
     ctx.translate((x - BOX.x0) * k, (y - BOX.y0) * k)
     ctx.rotate(angle)
-    ctx.scale(k, k)
+    const size = k * (final ? 1.17 : 1)
+    ctx.scale(size, size)
     ctx.lineWidth = 1.15
     ctx.globalAlpha = 0.64 * opacity
     ctx.fillStyle = '#b7e5ff'
@@ -114,6 +116,22 @@ function drawPaws(ctx, k, age, audibleFrom) {
     ctx.strokeStyle = '#f0faff'
     ctx.globalAlpha = 0.93 * opacity
     ctx.stroke(paw)
+    if (final) invitation(ctx, t, paws.reduced)
+    ctx.restore()
+  }
+  if (replyAge >= 0 && replyAge < REPLY_DURATION) {
+    const [x, y] = PRINTS[LAST]
+    ctx.save()
+    ctx.translate((x - BOX.x0) * k, (y - BOX.y0) * k)
+    ctx.scale(k, k)
+    // The paw reaches from behind the horizontal bar, never across the pane below.
+    if (!replyClip) {
+      replyClip = new Path2D()
+      for (const [px, py] of PANES[windowPaneAt(x, y)]) replyClip.lineTo(px - x, py - y)
+      replyClip.closePath()
+    }
+    ctx.clip(replyClip)
+    highFive(ctx, replyAge, paws.reduced)
     ctx.restore()
   }
   return sound
@@ -156,7 +174,7 @@ function newFlake(atTop) {
   }
 }
 
-export default function WindowSnow({ sceneSounds, frame, interactive, links }) {
+export default function WindowSnow({ sceneSounds, frame, interactive, links, paws }) {
   useEffect(() => () => sceneSounds.stop('santa-flight.mp3'), [sceneSounds])
   const ref = useRef(null)
   const flakes = useRef(null)
@@ -165,22 +183,27 @@ export default function WindowSnow({ sceneSounds, frame, interactive, links }) {
   const drawMovingTeam = useRef(null)
   const flightStart = useRef(null)
   const starStart = useRef(null)
-  // Keep the sound clock across canvas resizes without restarting the snow.
+  // Opening a card cancels the invitation without resizing or clearing the snow canvas.
+  const activePaws = useRef(null)
   const pawAudioFrom = useRef(Infinity)
   useLayoutEffect(() => {
-    if (!interactive || !links) return
-    function syncVisibility() {
-      pawAudioFrom.current = document.hidden ? Infinity : performance.now() / 1000
-      if (document.hidden) PAW_SOUNDS.forEach(id => sceneSounds.stop(id))
-    }
-    syncVisibility()
-    document.addEventListener('visibilitychange', syncVisibility)
-    return () => {
-      document.removeEventListener('visibilitychange', syncVisibility)
-      pawAudioFrom.current = Infinity
+    if (!paws) return
+    function cancel() {
+      paws.begin(-Infinity)
       PAW_SOUNDS.forEach(id => sceneSounds.stop(id))
+      sceneSounds.stop(HIGH_FIVE_SOUND)
     }
-  }, [interactive, links, sceneSounds])
+    activePaws.current = paws
+    pawAudioFrom.current = performance.now() / 1000
+    document.addEventListener('visibilitychange', cancel)
+    window.addEventListener('blur', cancel)
+    return () => {
+      document.removeEventListener('visibilitychange', cancel)
+      window.removeEventListener('blur', cancel)
+      activePaws.current = null
+      cancel()
+    }
+  }, [paws, sceneSounds])
 
   useLayoutEffect(() => links?.life.register('star', () => {
     if (flightStart.current !== null) return
@@ -267,16 +290,15 @@ export default function WindowSnow({ sceneSounds, frame, interactive, links }) {
           ctx.stroke()
         }
       }
-      if (links && !reduce) {
-        const start = links.catAt + 0.42
-        const age = t - start
-        if (age > 0 && age < 3.1) {
-          const sound = drawPaws(ctx, k, age, pawAudioFrom.current - start)
-          if (sound) {
-            pawAudioFrom.current = t
-            sceneSounds.play(sound)
-          }
+      const trail = activePaws.current
+      if (trail?.active(t)) {
+        const contact = trail.advance(t)
+        const sound = drawPaws(ctx, k, t, trail, pawAudioFrom.current)
+        if (sound) {
+          pawAudioFrom.current = t
+          sceneSounds.play(sound)
         }
+        if (contact) sceneSounds.play(HIGH_FIVE_SOUND, { volume: .42 })
       }
       ctx.restore()
       raf = requestAnimationFrame(draw)
@@ -285,7 +307,7 @@ export default function WindowSnow({ sceneSounds, frame, interactive, links }) {
     return () => {
       cancelAnimationFrame(raf)
     }
-  }, [w, h, s, links, sceneSounds])
+  }, [w, h, s, sceneSounds])
 
   return <>
     <img ref={sleigh} hidden alt="" src="ui/santa-sleigh.webp" />

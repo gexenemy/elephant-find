@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { trackCardTurn } from './cardTurn.js'
+import goldImage from './gold-card.webp'
 
 /**
  * Elephant cards (export/ui/cards/card_NN.webp + _thumb): shown when the elephant is found, then kept in its
@@ -192,6 +193,22 @@ export const CARDS = {
       tw('star', 500, 1190, 4),
     ],
   },
+}
+
+// Kept outside CARDS, whose keys also define the 24 tiles in the matching game.
+const goldTw = twIn(1086, 1448)
+export const goldCard = {
+  title: 'Тринадцатый слонёнок',
+  src: goldImage, w: 1086, h: 1448,
+  twinkles: [
+    goldTw('flake', 184, 313, 41), goldTw('flake', 955, 503, 37),
+    goldTw('flake', 123, 655, 33), goldTw('flake', 970, 776, 31),
+    goldTw('star', 315, 253, 33), goldTw('star', 937, 355, 34),
+    goldTw('star', 122, 432, 31), goldTw('star', 915, 650, 37),
+    goldTw('star', 129, 802, 29), goldTw('star', 816, 715, 15),
+    goldTw('star', 266, 829, 17), goldTw('star', 241, 1031, 21),
+    goldTw('star', 192, 1169, 20), goldTw('star', 903, 1172, 22),
+  ],
 }
 
 export function Twinkles({ list }) {
@@ -393,8 +410,9 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
 }
 
 /** A card looked at closely (click on a filled slot of the drawer); Esc / click closes it. */
-export function CardViewer({ id, onClose }) {
-  const card = CARDS[id]
+export function CardViewer({ card, onClose }) {
+  const gold = card === goldCard
+  const [loaded, setLoaded] = useState(!gold)
   const tilt = useRef(null)
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') onClose() }
@@ -413,14 +431,19 @@ export function CardViewer({ id, onClose }) {
     el.style.setProperty('--gy', `${((y + 0.5) * 100).toFixed(1)}%`)
   }
   return (
-    <div className="card-viewer" onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) onClose() }}>
+    <div className={gold ? 'card-viewer gold-viewer' : 'card-viewer'}
+      role="dialog" aria-modal="true" aria-label={card.title}
+      onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) onClose() }}>
+      {gold && <div className="card-rays" />}
       <div className="card-stage" style={{ aspectRatio: `${card.w ?? 1051} / ${card.h ?? 1409}` }} onMouseMove={move} onMouseLeave={() => { tilt.current?.style.setProperty('--ry', '0deg'); tilt.current?.style.setProperty('--rx', '0deg') }}>
         <div className="card-wrap card-view-in">
           <div className="card-tilt" ref={tilt}>
             <div className="cardx">
               <div className="cardx-front">
-                <img src={card.src} alt={card.title} draggable={false} />
-                <Twinkles list={card.twinkles} />
+                <img src={card.src} alt={card.title} draggable={false}
+                  onLoad={gold ? () => setLoaded(true) : undefined} onError={gold ? onClose : undefined} />
+                {loaded && <Twinkles list={card.twinkles} />}
+                {loaded && gold && <div className="cardx-gleam" />}
                 <div className="cardx-shine" />
               </div>
             </div>

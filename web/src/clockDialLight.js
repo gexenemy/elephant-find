@@ -1,4 +1,5 @@
 import { MathUtils, Vector2 } from 'three'
+import { lightHours } from './midnight.js'
 
 const effects = new WeakMap()
 const STEP = 0.095 // seconds between neighbouring marks
@@ -61,11 +62,17 @@ export function setupClockDialLight(scene) {
   let started = 0
   let reduced = false
 
-  function update() {
+  function update(midnight = null, still = false) {
+    if (midnight !== null) {
+      started = null
+      uniforms.dialLit.value = 1
+      lightHours(marks, midnight, still)
+      return
+    }
     if (!uniforms.dialLit.value) return
     const time = (performance.now() - started) / 1000
     const holdTime = time - (reduced ? 0 : SETTLE_AT)
-    if (holdTime >= HOLD) {
+    if (started === null || holdTime >= HOLD) {
       uniforms.dialLit.value = 0
       marks.fill(0)
       return

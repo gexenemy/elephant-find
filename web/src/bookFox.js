@@ -111,7 +111,7 @@ const potCenter = 1743
 
 // Just the nose and front paws come out between two books. Running across
 // the shelf to the plant is still reserved for the player's click.
-export function peekFromBooks(ctx, t) {
+export function peekFromBooks(ctx, t, pose) {
   const edge = 1864
   const peek = ease(t / 0.56) * (1 - ease((t - 1.73) / 0.48))
   const sniff = Math.sin(17 * t) * Math.sin(Math.PI * clamp((t - 0.58) / 0.85))
@@ -119,7 +119,14 @@ export function peekFromBooks(ctx, t) {
   ctx.beginPath()
   ctx.rect(edge - 40, 420, 40, 54)
   ctx.clip()
-  drawFox(ctx, edge + 30 - 29 * peek - sniff, 451 - 3 * peek, 0.6, 1.28, 0, peek + sniff, blink)
+  const x = edge + 30 - 29 * peek - sniff
+  if (pose) {
+    pose.left = x - 26
+    pose.right = edge
+    pose.y = 448
+    pose.time = performance.now()
+  }
+  drawFox(ctx, x, 451 - 3 * peek, 0.6, 1.28, 0, peek + sniff, blink)
 }
 
 function draw(ctx, t, state, background, reduced) {
@@ -132,10 +139,15 @@ function draw(ctx, t, state, background, reduced) {
   ctx.clip()
   if (reduced) {
     const atPot = t > 0.86
-    ctx.globalAlpha *= atPot
+    const opacity = atPot
       ? ease((t - 0.86) / 0.15) * (1 - ease((t - 1.19) / 0.29))
       : ease(t / 0.16) * (1 - ease((t - 0.59) / 0.27))
-    drawFox(ctx, atPot ? 1744 : 1854, atPot ? 475 : 452, 0.55, 1.12, atPot ? 1 : 0, 0.5)
+    const x = atPot ? 1744 : 1854, y = atPot ? 475 : 452
+    ctx.globalAlpha *= opacity
+    state.left = opacity > .2 ? Math.max(potCenter, x - 24) : Infinity
+    state.right = x + 28
+    state.y = y
+    drawFox(ctx, x, y, 0.55, 1.12, atPot ? 1 : 0, 0.5)
   } else {
     const peek = ease(t / 0.33)
     const run = clamp((t - 0.42) / 2.05)
@@ -146,6 +158,9 @@ function draw(ctx, t, state, background, reduced) {
     const stride = 0.6 + distance * (Math.PI * 2 / 28)
     const bound = 1.45 * Math.pow((1 + Math.cos(stride - 0.4)) / 2, 2) * ease(run / 0.12)
     const y = 450 + 24 * ease((1820 - x) / 66) + 0.7 * tuck - bound
+    state.left = Math.max(potCenter, x - 24)
+    state.right = Math.min(seam, x + 29)
+    state.y = y
     drawFox(ctx, x, y, stride, 1.16 - 0.11 * tuck, tuck, 1 - ease(t / 0.64))
   }
   ctx.restore()
