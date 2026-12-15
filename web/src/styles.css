@@ -37,7 +37,8 @@ html, body { overflow: hidden; }
   mask-image: var(--frost-mask);
 }
 /* Fills the rest of the window with a blurred, darkened copy of the painting instead of black bars */
-.backdrop { position: fixed; inset: -60px; background: center / cover no-repeat; filter: blur(30px) brightness(.45) saturate(1.1); }
+.backdrop { position: fixed; top: -60px; left: -60px; box-sizing: content-box; padding: 60px;
+  background: center / cover no-repeat; filter: blur(30px) brightness(.45) saturate(1.1); }
 .game-controls, .reward-controls {
   position: absolute; bottom: 12px; z-index: 35; display: flex; align-items: center; gap: 8px;
 }

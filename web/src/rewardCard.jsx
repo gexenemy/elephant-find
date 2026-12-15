@@ -133,16 +133,18 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
     onExitPairs(destination, won)
   }, [onExitPairs, total])
 
-  // Decode the board artwork while reading the postcard. Leave the second
-  // postcard as a low-priority download during the deal.
+  // Keep the four image resources reachable after decode(), including when
+  // the player closes the postcard and enters via the room shortcut instead.
+  const boardArt = useRef(null)
   useEffect(() => {
-    if (!open || entry) return
-    for (const src of [hearth, back, cat, lights]) {
+    if (!open || entry || boardArt.current) return
+    boardArt.current = [hearth, back, cat, lights].map(src => {
       const image = new Image()
       image.fetchPriority = 'low'
       image.src = src
       image.decode().catch(() => {}) // The normal CSS and SVG loads still work if decoding fails.
-    }
+      return image
+    })
   }, [open, entry])
 
   if (allFound) preload(elephantsCard, { as: 'image' })

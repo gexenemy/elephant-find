@@ -7,7 +7,7 @@
 }
 .pairs-hearth:has(.pairs-fire)::after {
   content: ''; position: absolute; inset: 0 0 26% 82%;
-  background: radial-gradient(ellipse at 98% 43%, #ffbd5066, #ff750022 36%, transparent 70%);
+  background: url('./pairs-warmth.webp') center / 100% 100% no-repeat;
 }
 .pairs-fire ~ .pairs-cat .nap-rim, .pairs-hearth:has(.pairs-fire)::after {
   animation: hearth-warmth 2.4s ease-in-out alternate infinite;

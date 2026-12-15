@@ -422,8 +422,10 @@ export default function App() {
       <audio ref={music} src={MUSIC_TRACKS[track]} muted={musicMuted} preload="none"
         onEnded={() => setTrack(index => (index + 1) % MUSIC_TRACKS.length)} />
       <audio ref={controlClick} src="sounds/button-click.wav" preload="auto" />
-      {/* fills whatever the frame does not cover with a blurred, darkened copy of the room instead of black bars */}
-      <div className="backdrop" hidden={playingPairs} style={{ backgroundImage: `url(${BG})` }} />
+      {/* Keep the blurred margins at the room's last size under the opaque board.
+          Toggling the layer on entry can force a fresh decode of the entire room. */}
+      {(frame.vw < frame.winW || frame.vh < frame.winH) &&
+        <div className="backdrop" style={{ backgroundImage: `url(${BG})`, width: frame.winW, height: frame.winH }} />}
       <div className="stage" inert={!started || reward || !!reveal || !!viewCard}
         style={{ width: frame.vw, height: frame.vh, touchAction: living ? 'pinch-zoom' : undefined }}
         data-tactile={feedback ? '' : undefined} onPointerDown={feedback ? pressStage : undefined}>

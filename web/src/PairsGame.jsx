@@ -29,6 +29,7 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
   const [round, setRound] = useState(() => initial ?? deal(ids))
   const { deck, open, matched, moves } = round
   const won = matched.length === ids.length
+  const heading = won ? 'Все пары найдены!' : 'Найди пару'
   // Keep the open card in focus on resume, otherwise skip completed pairs.
   const focusIndex = entry === 'keyboard'
     ? initial?.open[0] ?? deck.findIndex(id => !initial?.matched.includes(id))
@@ -140,7 +141,7 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
       <div className="pairs-table">
         <header className="pairs-heading">
           <span className="pairs-score">Пары <b>{matched.length} / {ids.length}</b></span>
-          <h1>{won ? 'Все пары найдены!' : 'Найди пару'}</h1>
+          <h1 aria-label={heading}>{heading}</h1>
           <span className="pairs-moves">Ходы <b>{moves}</b></span>
         </header>
         <div className="pairs-grid" onKeyDown={moveFocus}>
@@ -171,7 +172,7 @@ export default function PairsGame({ initial, entry, sceneSounds, onExit }) {
           })}
         </div>
         <span className="pairs-announcement" role="status">
-          {won ? 'Все пары найдены!' : missed ? CARDS[deck[open[1]]].title + '. Карты разные' : open.length
+          {won ? heading : missed ? CARDS[deck[open[1]]].title + '. Карты разные' : open.length
             ? CARDS[deck[open[0]]].title : `Найдено пар ${matched.length} из ${ids.length}`}
         </span>
       </div>

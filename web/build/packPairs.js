@@ -37,6 +37,37 @@ const exit = `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="96">
 </svg>`
 await sharp(Buffer.from(exit)).webp(lossless).toFile(file('pairs-exit.webp'))
 
+// The box follows the flip in 3D. Keep its centre clear like the original outer shadow.
+// At a 1440px table width, .45cqw offset = 6.48px and .65cqw blur = 4.68px sigma.
+async function cardShadow(width, height, name) {
+  const pad = 18 // 1.25cqw on each side
+  const rect = (dy, opacity) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width + 2 * pad}" height="${height + 2 * pad}">
+    <rect x="${pad}" y="${pad + dy}" width="${width}" height="${height}"
+      rx="${width * .12}" ry="${height * .09}" fill="#280301" fill-opacity="${opacity}"/>
+  </svg>`)
+  await sharp(rect(6.48, 2 / 3)).blur(4.68)
+    .composite([{ input: rect(0, 1), blend: 'dest-out' }])
+    .webp(lossless).toFile(file(name))
+}
+
+await cardShadow(216, 289, 'pairs-shadow.webp')
+await cardShadow(333, 446, 'pairs-shadow-tall.webp')
+
+// Stretch the same warm light with the hearth. The ellipse reaches the farthest
+// corner. Extra stops approximate the CSS ramp in premultiplied sRGB.
+const warmth = `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="160" viewBox="0 0 1 1" preserveAspectRatio="none">
+  <radialGradient id="warm" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${Math.SQRT2}"
+      gradientTransform="translate(.98 .43) scale(.98 .57)">
+    <stop stop-color="#ffbd50" stop-opacity=".4"/>
+    <stop offset=".18" stop-color="#ffab3c" stop-opacity="${4 / 15}"/>
+    <stop offset=".27" stop-color="#ff9928" stop-opacity=".2"/>
+    <stop offset=".36" stop-color="#ff7500" stop-opacity="${2 / 15}"/>
+    <stop offset=".7" stop-color="#ff7500" stop-opacity="0"/>
+  </radialGradient>
+  <rect width="1" height="1" fill="url(#warm)"/>
+</svg>`
+await sharp(Buffer.from(warmth)).webp(lossless).toFile(file('pairs-warmth.webp'))
+
 // Both 38px room shortcuts share the same 120-unit frame. Keep the gradients
 // in the artwork and rasterize them together at 4x instead of on first exit.
 const frame = await readFile(file('reward-frame.svg'), 'utf8')

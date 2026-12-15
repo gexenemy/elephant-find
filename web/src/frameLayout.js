@@ -12,7 +12,7 @@ export function computeTopFitLayout(winW, winH, aspect, maxBottomCrop) {
     fh = winH / (1 - maxBottomCrop)
     fw = fh * aspect
   }
-  return { fw, fh, vw: fw, vh: Math.min(winH, fh), ox: 0, oy: 0 }
+  return { winW, winH, fw, fh, vw: fw, vh: Math.min(winH, fh), ox: 0, oy: 0 }
 }
 
 export function useFrameLayout(aspect, maxBottomCrop, paused = false, onResume) {
@@ -23,7 +23,8 @@ export function useFrameLayout(aspect, maxBottomCrop, paused = false, onResume) 
     const onResize = () => {
       const next = computeTopFitLayout(window.innerWidth, window.innerHeight, aspect, maxBottomCrop)
       // Retain the cached room frame when the window returned to its original size.
-      setLayout(prev => prev.fw === next.fw && prev.fh === next.fh && prev.vh === next.vh ? prev : next)
+      setLayout(prev => prev.winW === next.winW && prev.winH === next.winH &&
+        prev.fw === next.fw && prev.fh === next.fh ? prev : next)
       return next
     }
     const current = onResize()
