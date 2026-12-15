@@ -37,6 +37,27 @@ function railway() {
   return { scene, engine, root, calls, trip, step, action }
 }
 
+test('the replay hint is available only while the found train can depart', () => {
+  const { engine, trip, step } = railway()
+  assert.equal(trip.ready, false) // the first lap is still running
+  step(7)
+  engine.userData.found = false
+  assert.equal(trip.ready, false)
+  engine.userData.found = true
+  assert.equal(trip.ready, true)
+  trip.start(false)
+  assert.equal(trip.ready, false)
+  step(3)
+  assert.equal(trip.ready, false)
+  step(6)
+  assert.equal(trip.ready, true)
+  trip.start(true)
+  step(1, true, true)
+  assert.equal(trip.ready, false)
+  trip.cancel()
+  assert.equal(trip.ready, true)
+})
+
 test('the first find is uninterrupted and only a repeat can open the snow globe', () => {
   const { scene, root, calls, trip, step, action } = railway()
   trip.start(false)

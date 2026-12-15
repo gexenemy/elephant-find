@@ -62,14 +62,14 @@ function tracks(g, t) {
   }
 }
 
-function drawFox(g, view, reduced) {
+function drawFox(g, view, reduced, paused) {
   const { spot, age, call, farewell } = view
   const leaving = farewell !== null
   const appear = leaving ? 1 : ease(age / .36)
   const happy = leaving ? ease(farewell / .19) : 0
   const hide = leaving ? ease((farewell - .34) / .42) : 0
   // Rest between short, staggered movements. A tap back at the books wakes him.
-  const cycle = age % 4.2
+  const cycle = paused ? 0 : age % 4.2
   const motion = reduced || leaving ? 0 : peak(cycle / 1.48)
   const attention = leaving ? 0 : Math.max(peak(age / 1.04), peak(call / 1.08))
   g.save()
@@ -98,6 +98,7 @@ function drawFox(g, view, reduced) {
     tracks(g, farewell - .1)
     g.restore()
   }
+  if (paused) return null
   if (leaving || age < 1.1 || call < 1.1 || motion > 0) return 0
   return reduced ? null : 4.2 - cycle
 }
@@ -133,7 +134,7 @@ function drawKey(g, view, reduced, canUnlock) {
 }
 
 // One small canvas behind real props. Only its position changes between stops.
-export default function FoxTraveler({ frame, journey, reduced, sceneSounds, canUnlock }) {
+export default function FoxTraveler({ frame, journey, reduced, sceneSounds, canUnlock, paused }) {
   const ref = useRef(null)
   const scale = Math.max(frame.fw / 1917, frame.fh / 1080)
   const density = Math.max(1.5, Math.min(3, scale * window.devicePixelRatio))
@@ -164,7 +165,7 @@ export default function FoxTraveler({ frame, journey, reduced, sceneSounds, canU
       g.scale(canvas.width / width, canvas.height / height)
       g.translate(width / 2, 98)
       let delay
-      if (view.spot) delay = drawFox(g, view, reduced)
+      if (view.spot) delay = drawFox(g, view, reduced, paused)
       if (view.key) {
         g.translate(view.key.x - pos.x, view.key.y - pos.y)
         delay = drawKey(g, view, reduced, canUnlock)
@@ -187,7 +188,7 @@ export default function FoxTraveler({ frame, journey, reduced, sceneSounds, canU
       journey.redraw = null
       stop()
     }
-  }, [journey, sceneSounds, frame, scale, density, reduced, canUnlock])
+  }, [journey, sceneSounds, frame, scale, density, reduced, canUnlock, paused])
 
   return <canvas className="fox-traveler" ref={ref} aria-hidden="true"
     width={Math.round(width * density)} height={Math.round(height * density)}

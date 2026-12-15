@@ -78,7 +78,7 @@ export function trackHover(gl, camera, scene, paintedAt, pick, petting, checkGla
     tracking = dirty = true
   }
 
-  function sample() {
+  function sample(trip) {
     const rect = canvas.getBoundingClientRect()
     const u = (x - rect.left) / rect.width
     const v = (y - rect.top) / rect.height
@@ -93,7 +93,7 @@ export function trackHover(gl, camera, scene, paintedAt, pick, petting, checkGla
     if (!item) return paintedAt(x, y) ?? null
     if (item.kind === 'blocked') return null
     const data = item.root.userData
-    if (item.kind === 'target' && data.found) return null
+    if (item.kind === 'target' && data.found && !(item.root === trip?.root && trip.ready)) return null
     if (item.kind === 'toy' && data.played && !data.anim_repeat) return null
     // Reuse the exact hit. A stationary pointer can be sampled again as
     // the room animates, but only a new movement can extend the purr.
@@ -103,7 +103,7 @@ export function trackHover(gl, camera, scene, paintedAt, pick, petting, checkGla
     return item.root
   }
 
-  function update(dt, moving, enabled) {
+  function update(dt, moving, enabled, trip) {
     if (!tracking) return
     if (!enabled) {
       // Remember the tip so switching back by keyboard needs no mouse movement.
@@ -124,7 +124,7 @@ export function trackHover(gl, camera, scene, paintedAt, pick, petting, checkGla
     } else if (dirty ? sincePick >= 1 / 30 : moving && sincePick >= 0.1) {
       dirty = false
       sincePick = 0
-      select(sample())
+      select(sample(trip))
       moveTime = null
     }
     if (!current || age >= HOVER_DELAY) return

@@ -63,13 +63,17 @@ export function createTreeSong(bells, lights, onPlaying, onSecret) {
     lights.update(now)
   }
 
-  function cancel() {
+  function resetInput() {
     taps.length = 0
+  }
+
+  function cancel() {
+    resetInput()
     if (playing) onPlaying(false)
     playing = false
     bells.stop()
     lights.clear()
   }
 
-  return { press, update, cancel }
+  return { press, update, resetInput, cancel }
 }

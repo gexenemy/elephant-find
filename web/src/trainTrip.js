@@ -17,10 +17,15 @@ export function createTrainTrip({ scene, animations }, mixer, globes, sounds, on
 
   let action, railway, reduced, sounded, elapsed
   let restoreFrame = false
-  function start(still) {
-    if (action || !root.userData.found) return
+  function availableLap() {
+    if (action || !root.userData.found) return null
     const original = mixer.existingAction(lap)
-    if (!original || original.isRunning()) return
+    return original && !original.isRunning() ? original : null
+  }
+
+  function start(still) {
+    const original = availableLap()
+    if (!original) return
     // Copy the passenger only once, after Elephant08Rise has settled.
     railway ??= createGlobeRailway(scene, root, track, globe)
     action = original
@@ -70,5 +75,5 @@ export function createTrainTrip({ scene, animations }, mixer, globes, sounds, on
     railway = null
   }
 
-  return { root, start, cancel, update, dispose }
+  return { root, start, cancel, update, dispose, get ready() { return !!availableLap() } }
 }

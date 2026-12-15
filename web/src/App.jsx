@@ -25,6 +25,7 @@ import BullfinchPicture from './BullfinchPicture.jsx'
 import CottagePicture from './CottagePicture.jsx'
 import BookcaseSurprises from './BookcaseSurprises.jsx'
 import FoxTraveler from './FoxTraveler.jsx'
+import GoldCabinet from './GoldCabinet.jsx'
 import { createFoxJourney } from './foxJourney.js'
 import { acceptsKey, recordSecret } from './secretShelf.js'
 import FoundPanel from './foundPanel.jsx'
@@ -427,10 +428,11 @@ export default function App() {
             <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} links={links}
               journey={canVisit ? fox : null} openedAt={openedAt}
               onUnlock={canUnlock ? unlockShelf : null} onInspect={() => setViewCard(goldCard)} />}
-          {/* The key stays in the room while cards suspend bookcase interactions. */}
-          {openedAt === null && living && (canVisit || fox.hasKey) &&
-            <FoxTraveler frame={frame} journey={fox} reduced={!links} sceneSounds={sceneSounds}
-              canUnlock={canVisit && canUnlock} />}
+          {/* Keep the room behind cards intact even while the bookcase stops taking clicks. */}
+          {ready && started && living && (openedAt === null
+            ? <FoxTraveler frame={frame} journey={fox} reduced={!links} sceneSounds={sceneSounds}
+                paused={!canVisit && fox.traveling} canUnlock={canVisit && canUnlock} />
+            : <GoldCabinet frame={frame} openedAt={openedAt} reduced={!links} background={background} />)}
           {/* light snow behind the window glass, glinting in the moonlight (painted moon is in the bg) */}
           {snowEnabled && <WindowSnow sceneSounds={sceneSounds} frame={frame} interactive={inRoom} links={links} paws={paws} />}
           {inRoom && <WindowFrost frame={frame} checkGlass={hover ? checkGlass : null} paws={snowEnabled ? catPaws : null} aurora={aurora} />}

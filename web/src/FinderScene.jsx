@@ -203,16 +203,23 @@ export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws
     }
     const cancel = () => { stopInput(); song.cancel() }
     const escape = e => { if (e.key === 'Escape') stopInput() }
+    // Painted buttons bypass the 3D pick. The click includes keyboard activation.
+    const stage = gl.domElement.closest('.stage')
+    const paintedClick = e => {
+      if (e.target.closest('[data-room-object]')) song.resetInput()
+    }
+    stage.addEventListener('click', paintedClick)
     window.addEventListener('keydown', escape)
     window.addEventListener('blur', cancel)
     document.addEventListener('visibilitychange', cancel)
     return () => {
+      stage.removeEventListener('click', paintedClick)
       window.removeEventListener('keydown', escape)
       window.removeEventListener('blur', cancel)
       document.removeEventListener('visibilitychange', cancel)
       cancel()
     }
-  }, [feeding, song, midnight, clocks, dialLight, canVisit, echo])
+  }, [feeding, song, midnight, clocks, dialLight, canVisit, echo, gl])
   useLayoutEffect(() => links?.life.register('doll', reactions.restFeet), [links, reactions])
   useLayoutEffect(() => () => {
     if (!reactions) return
@@ -596,7 +603,7 @@ export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws
       p.obj.scale.copy(p.base).multiplyScalar(k)
       return p.t < 0.45
     })
-    hover.current?.update(dt, clipsMoved || casterMoved, hoverEnabled)
+    hover.current?.update(dt, clipsMoved || casterMoved, hoverEnabled, canVisit ? trip : null)
     outlines.update(dt) // last: draws its mask with every animation of this frame applied
     // Positive priority takes over the draw from Fiber only during inspection. Keep the
     // clock and simulations running, and draw one final frame after the last effect ends.

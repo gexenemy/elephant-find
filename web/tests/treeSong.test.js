@@ -50,6 +50,22 @@ test('the first five strikes include a repeated E, the other ornaments finish th
   assert.equal(r.answers.length, 2)
 })
 
+test('painted buttons clear a partial tune but let the tree finish its reply', () => {
+  const r = room()
+  r.play(tune.slice(0, 4))
+  r.song.resetInput()
+  r.song.press(star, 1.2)
+  assert.equal(r.answers.length, 0)
+  r.play(tune, 1.5)
+  assert.equal(r.answers.length, 1)
+  r.song.resetInput()
+  assert.equal(r.bells.stopped, undefined)
+  assert.deepEqual(r.playing, [true])
+  for (let ms = 2700; ms < 12500; ms += 16) r.song.update(ms / 1000)
+  assert.equal(r.lights.at(-1)?.final, true)
+  assert.deepEqual(r.playing, [true, false])
+})
+
 test('wrong ornament, long pause or lost focus clears the prefix, a fresh heart starts again', () => {
   for (const [reset, resume] of [
     [r => r.song.press('Tree_Cane24_Hang', 0.77), 1],

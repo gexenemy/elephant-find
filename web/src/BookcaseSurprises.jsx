@@ -3,7 +3,6 @@ import { bookDomino } from './bookDomino.js'
 import { bookBookmark } from './bookBookmark.js'
 import { bookFox, peekFromBooks } from './bookFox.js'
 import { quietPainting } from './roomLife.js'
-import GoldCabinet from './GoldCabinet.jsx'
 import { onShelf, revealTime, shelf } from './secretShelf.js'
 
 const rows = [bookDomino, bookBookmark, bookFox]
@@ -160,7 +159,7 @@ export default function BookcaseSurprises({ sceneSounds, ref, frame, background,
     }
   }, [sceneSounds])
 
-  return <>
+  return (
     <canvas ref={canvas} className="bookcase-art" aria-hidden="true"
       width={Math.max(1, Math.round(width * density))} height={Math.max(1, Math.round(height * density))}
       style={{
@@ -169,7 +168,5 @@ export default function BookcaseSurprises({ sceneSounds, ref, frame, background,
         top: (frame.fh - 1080 * scale) / 2 + top * scale,
         width: width * scale, height: height * scale,
       }} />
-    {journey && openedAt !== null &&
-      <GoldCabinet frame={frame} openedAt={openedAt} reduced={!links} background={background} />}
-  </>
+  )
 }
