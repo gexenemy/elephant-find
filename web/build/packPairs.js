@@ -1,6 +1,7 @@
 // Run "node build/packPairs.js" from web/ after changing the original artwork.
 // Prepaint the static pieces once. The browser only moves them during a round.
 import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
 const file = name => fileURLToPath(new URL('../src/' + name, import.meta.url))
@@ -35,3 +36,13 @@ const exit = `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="96">
   <rect width="1" height="96" fill="url(#wood)"/>
 </svg>`
 await sharp(Buffer.from(exit)).webp(lossless).toFile(file('pairs-exit.webp'))
+
+// Both 38px room shortcuts share the same 120-unit frame. Keep the gradients
+// in the artwork and rasterize them together at 4x instead of on first exit.
+const frame = await readFile(file('reward-frame.svg'), 'utf8')
+for (const name of ['pairs-button', 'postcard-button']) {
+  const icon = await readFile(file(name + '.svg'), 'utf8')
+  const svg = frame.replace('</svg>', icon.replace(/^<svg[^>]*>/, ''))
+  await sharp(Buffer.from(svg), { density: 288 }).resize(152, 152)
+    .webp(lossless).toFile(file(name + '.webp'))
+}

@@ -133,7 +133,18 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
     onExitPairs(destination, won)
   }, [onExitPairs, total])
 
-  // Download each illustration during the preceding activity, never at startup.
+  // Decode the board artwork while reading the postcard. Leave the second
+  // postcard as a low-priority download during the deal.
+  useEffect(() => {
+    if (!open || entry) return
+    for (const src of [hearth, back, cat, lights]) {
+      const image = new Image()
+      image.fetchPriority = 'low'
+      image.src = src
+      image.decode().catch(() => {}) // The normal CSS and SVG loads still work if decoding fails.
+    }
+  }, [open, entry])
+
   if (allFound) preload(elephantsCard, { as: 'image' })
   if (!open) return null
   if (entry) {
@@ -141,9 +152,6 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
     return <PairsGame initial={saved} entry={entry} sceneSounds={sceneSounds} onExit={exitPairs} />
   }
 
-  for (const src of [hearth, back, cat, lights]) {
-    preload(src, { as: 'image', fetchPriority: 'low' })
-  }
   return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={onPairs} />
 }
 

@@ -17,8 +17,8 @@ import TreeLights from './treeLights.jsx'
 import { createGarlandEcho } from './garlandEcho.js'
 import FireplaceFire, { fireEnabled } from './fireplaceFire.jsx'
 import RewardCard from './rewardCard.jsx'
-import postcardButton from './postcard-button.svg'
-import pairsButton from './pairs-button.svg'
+import postcardButton from './postcard-button.webp'
+import pairsButton from './pairs-button.webp'
 import FoundFx from './foundFx.jsx'
 import Intro, { introEnabled } from './intro.jsx'
 import BullfinchPicture from './BullfinchPicture.jsx'
@@ -256,8 +256,10 @@ export default function App() {
   const [sky] = useState(() => ({ play: null, level: 0, time: 0 }))
   const canVisit = living && inRoom && !cardWait
   const aurora = canVisit ? sky : null
-  // Finish the elephant animations even if the viewer opened mid-find.
-  const holdRoom = !!ready && started && inspecting && !cardWait && !reveal && !params.bloom
+  // FinderScene keeps drawing until clips and outlines finish. Resume the
+  // room as soon as the card is dismissed, before it flies into the drawer.
+  const readingCard = !!reveal && lastFound?.id !== reveal.id
+  const holdRoom = !!ready && started && (inspecting || readingCard) && !cardWait && !params.bloom
   useEffect(() => {
     if (inRoom && !cardWait && !treePlaying) return links?.life.listen()
   }, [links, inRoom, cardWait, treePlaying])
@@ -297,6 +299,12 @@ export default function App() {
     } else pressPainting(event)
   }
   const [rewardSeen, setRewardSeen] = useState(false)
+  // The two controls only appear after the first postcard. Fetch their
+  // pre-rendered icons under the dialog so returning to the room is immediate.
+  if (reward && !rewardSeen) {
+    preload(postcardButton, { as: 'image', fetchPriority: 'low' })
+    preload(pairsButton, { as: 'image', fetchPriority: 'low' })
+  }
   function openPairs(event) {
     setPairsEntry(event.detail === 0 ? 'keyboard' : 'pointer')
     setRewardSeen(true)
