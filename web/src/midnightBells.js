@@ -30,7 +30,7 @@ function addPartial(data, hz, level, seconds) {
 
 function envelope(data) {
   for (let i = 0; i < data.length; i++) {
-    if (i < 700) data[i] += .39 * (1 - i / 700) * (Math.random() - .5)
+    if (i < 500) data[i] += .19 * (1 - i / 500) * (Math.random() - .5)
     data[i] *= Math.min(1, i / (RATE * .0035), (data.length - i) / (RATE * .16))
   }
 }
@@ -38,18 +38,18 @@ function envelope(data) {
 function* render(ctx) {
   const buffer = ctx.createBuffer(1, DURATION * RATE, RATE)
   const out = buffer.getChannelData(0)
-  const bronze = yield* bell(2.55, [
-    [98.1, .72, .8], [98.6, .49, .85], [195.7, .55, .56], [197.2, .21, .5],
-    [244.7, .31, .39], [291.6, .18, .41], [390.2, .6, .66], [394.4, .33, .53],
-    [520.6, .35, .39], [578, .41, .32], [661, .25, .42], [778, .28, .31],
-    [884.3, .21, .4], [1084, .16, .3], [1301, .17, .22], [1677, .18, .26],
-    [1886, .13, .12], [2157, .19, .12], [2550, .18, .12], [2966, .14, .06],
-    [3678, .14, .14], [4288, .08, .08],
+  // D major, like the postcard fanfare. A quiet octave below the strike
+  // gives the tower bell some body without a long bass drone.
+  const tower = yield* bell(2.55, [
+    [146.85, .18, .54], [293.66, .90, .64], [294.63, .34, .58],
+    [439.52, .25, .48], [587.12, .57, .57], [589.02, .25, .52],
+    [883.31, .35, .43], [1171, .19, .29], [1486, .14, .26],
+    [1718, .14, .14], [2156, .09, .12], [2748, .08, .11], [3421, .06, .09],
   ])
-  const treble = yield* bell(1.5, [
-    [196, .36, .56], [392, .7, .5], [394, .38, .48], [588, .48, .33],
-    [787, .55, .4], [786, .23, .36], [1029, .24, .24], [1158, .27, .29],
-    [1633, .13, .15], [1999, .07, .13], [2341, .09, .05],
+  const high = yield* bell(1.75, [
+    [293.93, .12, .35], [587.33, .85, .50], [588.72, .4, .44],
+    [1176, .42, .38], [1765, .26, .24], [2324, .20, .17],
+    [2747, .07, .19], [3270, .13, .14], [3651, .08, .08],
   ])
 
   function mix(sample, time, level, speed) {
@@ -60,21 +60,34 @@ function* render(ctx) {
     }
   }
 
-  // The hands wind up to midnight, then the smaller bell answers in the gaps.
-  const notes = [1.5, 2, 2.5, 3] // D, G, B, D over G
-  for (let j = 0; j < notes.length; j++) {
-    mix(treble, .06 + j * FIRST / 4, .018, notes[j])
+  const pitch = semitones => 2 ** (semitones / 12)
+  // Wind up on A, D, F#, A. Each lit mark then gets one full strike.
+  for (const [j, note] of [-5, 0, 4, 7].entries()) {
+    mix(high, .06 + j * FIRST / 4, .021 + j * .002, pitch(note))
     yield
   }
-  for (let i = 0; i < 12; i++) {
+  // The upper melody and the tower move together. Quieter offbeats
+  // answer the melody without adding another clock stroke.
+  const bass = [0, 0, 0, -5, -5, -5, -7, -7, -7, 0, -5, 0]
+  const melody = [-5, 0, 4, 2, -1, -5, -3, 0, 5, 4, 2, 0]
+  const reply = [4, 7, 7, 7, 2, 2, 5, 9, 9, 7, 7]
+  for (let i = 0; i < melody.length; i++) {
     const at = FIRST + i * STEP
-    mix(bronze, at, i === 11 ? .042 : i % 3 ? .031 : .036, 1 + .0013 * Math.sin(i * 2))
-    // Two faint reflections soften the edges of each strike.
-    mix(bronze, at + .072, .009, .997)
-    mix(bronze, at + .139, .005, 1.003)
-    if (i % 3 === 1) mix(treble, at + STEP / 2, .014, notes[(i - 1) / 3])
+    const base = pitch(bass[i])
+    const top = pitch(melody[i])
+    mix(tower, at, i === 11 ? .063 : i % 3 ? .044 : .053, base)
+    mix(tower, at + .082, .009, base * .998)
+    mix(high, at + .014, .042, top)
+    mix(high, at + .103, .009, top * 1.002)
+    if (i < reply.length) mix(high, at + STEP / 2, .013, pitch(reply[i]))
     yield
   }
+  // Open the final chord out with the fireworks.
+  const last = FIRST + (melody.length - 1) * STEP
+  mix(high, last + .09, .023, pitch(4))
+  mix(high, last + .18, .021, pitch(7))
+  mix(high, last + .30, .016, pitch(12))
+  yield
 
   // Muffled, slightly delayed bursts behind the glass.
   for (const beat of SALVOS) {

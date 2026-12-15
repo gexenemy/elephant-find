@@ -55,6 +55,7 @@ const soundForClip = {
 }
 
 export const SCORE_SOUND = 'counter-chime.mp3'
+export const TRAIN_RIDE = 'train-ride.mp3'
 export const PAW_SOUNDS = [
   'paw-glass.mp3', 'paw-glass-2.mp3', 'paw-glass-3.mp3',
   'paw-glass-4.mp3', 'paw-glass-5.mp3', 'paw-glass-6.mp3',
@@ -76,6 +77,7 @@ const levels = {
   'marshmallow-sizzle.mp3': 0.45,
   'santa-flight.mp3': 1,
   [SCORE_SOUND]: 0.38,
+  [TRAIN_RIDE]: 0.45,
   'panel-open.mp3': 0.38,
   'panel-close.mp3': 0.38,
   ...Object.fromEntries(PAW_SOUNDS.map(id => [id, 0.36])),
@@ -263,7 +265,8 @@ export function createSceneSounds() {
 
   function play(id, { offset = 0, rate = 1, volume = levels[id] ?? 0.45, loop = false } = {}) {
     const requested = performance.now()
-    stop(id)
+    // A rapid second press can arrive while a quiet tail is still ringing.
+    stop(id, id === TAP_SOUND || id === 'pairs-flip.mp3' ? .012 : 0)
     if (typeof id === 'number' && id >= 4) {
       if (numberedVoices.size >= 4) stop(numberedVoices.values().next().value)
       numberedVoices.add(id)
@@ -309,13 +312,13 @@ export function createSceneSounds() {
       source.buffer = entry.buffer
       source.loop = loop
       source.playbackRate.value = rate
+      voice.fadeOut = seconds => {
+        gain.gain.setTargetAtTime(0, ctx.currentTime, seconds / 6)
+        source.stop(ctx.currentTime + seconds)
+      }
       if (loop) {
         gain.gain.value = 0
         gain.gain.setTargetAtTime(volume, ctx.currentTime, .04)
-        voice.fadeOut = seconds => {
-          gain.gain.setTargetAtTime(0, ctx.currentTime, seconds / 6)
-          source.stop(ctx.currentTime + seconds)
-        }
       } else {
         gain.gain.value = volume
         if (isFind && volume > 0) {
@@ -349,6 +352,8 @@ export function createSceneSounds() {
   function playClip(name, volume) {
     const id = soundForClip[name]
     if (id) play(id, { volume })
+    // Keep rolling even if the next find ducks the passenger's short melody.
+    if (name === 'TrainLap') play(TRAIN_RIDE)
   }
 
   function dispose() {

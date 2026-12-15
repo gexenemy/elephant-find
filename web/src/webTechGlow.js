@@ -95,7 +95,15 @@ export function setupWebTechGlow(scene) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 wtPosition;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 wtPosition;
+        uniform float wtHeight, wtBottom;`)
+      // Shade the paint as one lacquered surface. The body is a slight ellipsoid
+      // centred at 40% of the ornament's height. Keep the cap's original normals.
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float h = (position.y - wtBottom) / wtHeight;
+        vec3 radial = vec3(position.x, (h - 0.4) * wtHeight * 0.916, position.z);
+        objectNormal = mix(normalize(radial), objectNormal, smoothstep(0.73, 0.78, h));`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nwtPosition = position;')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -105,24 +113,30 @@ export function setupWebTechGlow(scene) {
         uniform sampler2D wtLetters;
         ${finales}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float height = (wtPosition.y - wtBottom) / wtHeight;
+        // Soft bounce on the lower trim, tinted by the original paint.
+        totalEmissiveRadiance += diffuseColor.rgb * (0.20 * (1.0 - smoothstep(0.07, 0.54, height)));
         if (wtLight > 0.0) {
-          float height = (wtPosition.y - wtBottom) / wtHeight;
           float longitude = atan(wtPosition.x, wtPosition.z);
           vec2 uv = vec2((longitude + 0.64) / 1.28, (height - 0.22) / 0.36);
           vec2 lettering = texture2D(wtLetters, uv).rg;
 
           // Each row has its own width; the light reaches the last stroke of Web
           // just as it picks up the first stroke of Tech below.
-          float topRow = step(0.408, height);
-          float along = (longitude + mix(0.516, 0.416, topRow)) / mix(1.040, 0.844, topRow);
-          float front = (wtTime - mix(0.72, 0.0, topRow)) / 0.72 - along;
-          float lit = mix(1.0, smoothstep(-0.09, 0.09, front), wtMotion);
+          vec2 along = (longitude + vec2(0.516, 0.416)) / vec2(1.040, 0.844);
+          vec2 fronts = (wtTime - vec2(0.72, 0.0)) / 0.72 - along;
+          vec2 reveal = mix(vec2(1.0), smoothstep(-0.09, 0.09, fronts), wtMotion);
+          bool topRow = height >= 0.408;
+          float front = topRow ? fronts.y : fronts.x;
+          float lit = topRow ? reveal.y : reveal.x;
+          // Keep the strokes separate, but let the two halos meet without a seam.
+          float halo = mix(reveal.x, reveal.y, smoothstep(0.387, 0.429, height));
           float highlight = wtMotion * (1.0 - smoothstep(0.02, 0.17, abs(front)));
           float resolved = mix(1.0, smoothstep(1.36, 1.75, wtTime), wtMotion);
           vec3 gold = mix(vec3(4.8, 2.45, 0.48), vec3(6.6, 4.4, 1.8), resolved);
           vec3 ivory = vec3(6.6, 5.4, 3.2);
           vec3 letters = lettering.r * (gold * lit + ivory * highlight);
-          letters += lettering.g * vec3(0.76, 0.25, 0.035) * lit;
+          letters += lettering.g * vec3(0.76, 0.25, 0.035) * halo;
 
           // A single short glint at the pen end of the h.
           vec2 d = abs(vec2((longitude - 0.514) / 0.17, (height - 0.291) / 0.065));

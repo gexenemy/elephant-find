@@ -7,7 +7,7 @@ import { sceneSoundIds } from '../src/sceneSounds.js'
 function railway() {
   const calls = []
   const sounds = {}
-  for (const method of ['play', 'preload', 'stop']) sounds[method] = id => calls.push([method, id])
+  for (const method of ['play', 'preload', 'stop']) sounds[method] = (...args) => calls.push([method, ...args])
   const scene = new THREE.Scene()
   function add(parent, name, obj = new THREE.Group()) {
     obj.name = name
@@ -73,10 +73,19 @@ test('the first find is uninterrupted and only a repeat can open the snow globe'
   assert.ok(root.scale.x > 1)
   assert.equal(step(2), false)
   assert.equal(action.time, 2.45)
-  assert.equal(calls.filter(([op]) => op === 'play').length, 1)
-  assert.equal(sceneSoundIds.includes(calls[0][1]), false)
+  assert.deepEqual(calls.map(([method, id]) => [method, id]), [
+    ['preload', 'train-globe.mp3'],
+    ['play', 'train-ride.mp3'],
+    ['stop', 'train-ride.mp3'],
+    ['play', 'train-globe.mp3'],
+  ])
+  assert.equal(sceneSoundIds.includes('train-globe.mp3'), false)
+  assert.equal(sceneSoundIds.includes('train-ride.mp3'), true)
   step(1)
   assert.ok(action.time > 2.45)
+  assert.deepEqual(calls.at(-1), ['play', 'train-ride.mp3', { offset: action.time }])
+  step(.5)
+  assert.equal(calls.filter(([method]) => method === 'play').length, 3)
   step(3)
   assert.equal(action.time, 6.6)
   assert.equal(root.scale.x, 1)
@@ -105,7 +114,7 @@ test('interruption restores the parked train and allows a second visit', () => {
 })
 
 test('reduced motion gives a still scene without resizing or starting the big train', () => {
-  const { root, scene, trip, step, action } = railway()
+  const { root, scene, calls, trip, step, action } = railway()
   step(7)
   trip.start(true)
   step(1, true, true)
@@ -113,6 +122,7 @@ test('reduced motion gives a still scene without resizing or starting the big tr
   const pos = car.position.clone()
   step(1, true, true)
   assert.ok(car.position.equals(pos))
+  assert.deepEqual(calls.filter(([op]) => op === 'play').map(([, id]) => id), ['train-globe.mp3'])
   assert.equal(action.time, 6.6)
   assert.equal(root.scale.x, 1)
   assert.equal(scene.getObjectByName('Railway_Signal'), undefined)

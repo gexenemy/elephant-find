@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { createGlobeRailway } from './globeRailway.js'
+import { TRAIN_RIDE } from './sceneSounds.js'
 
 const SOUND = 'train-globe.mp3'
 // All three cars are completely behind the painted tree from 2.035 to 2.878 s
@@ -15,7 +16,7 @@ export function createTrainTrip({ scene, animations }, mixer, globes, sounds, on
   const lap = THREE.AnimationClip.findByName(animations, 'TrainLap')
   if (!root || !track || !globe || !lap) return null
 
-  let action, railway, reduced, sounded, elapsed
+  let action, railway, reduced, segment, elapsed
   let restoreFrame = false
   function availableLap() {
     if (action || !root.userData.found) return null
@@ -32,16 +33,19 @@ export function createTrainTrip({ scene, animations }, mixer, globes, sounds, on
     action.paused = true
     reduced = still
     elapsed = 0
-    sounded = false
+    segment = 'approach'
     sounds.preload(SOUND)
+    if (!reduced) sounds.play(TRAIN_RIDE)
   }
 
   function cancel() {
+    // Hiding the tab also stops the normal lap, which has no replay action.
+    sounds.stop(TRAIN_RIDE, .035)
     if (!action) return
     action.time = lap.duration
     action = null
     railway.hide()
-    sounds.stop(SOUND)
+    sounds.stop(SOUND, .035)
     restoreFrame = true
   }
 
@@ -58,10 +62,15 @@ export function createTrainTrip({ scene, animations }, mixer, globes, sounds, on
     // replay the find cue, rise, outline, counter or card on the second lap.
     const previous = action.time
     if (!reduced) action.time = t < 0 ? elapsed : HIDDEN + Math.max(0, t - VISIT)
-    if (!sounded && t >= 0 && t < VISIT) {
-      sounded = true
+    if (segment === 'approach' && t >= 0 && t < VISIT) {
+      segment = 'globe'
+      if (!reduced) sounds.stop(TRAIN_RIDE, .035)
       onSecret?.('train')
       sounds.play(SOUND, { volume: 0.42, offset: t })
+    } else if (!reduced && t >= VISIT && segment !== 'return') {
+      // Resume at the train's position, not at the start of the whistle.
+      segment = 'return'
+      sounds.play(TRAIN_RIDE, { offset: action.time })
     }
     const scale = globe.root.scale.x
     railway.show(t / VISIT, reduced)
