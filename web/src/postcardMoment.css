@@ -1,0 +1,282 @@
+/* The artwork is 1920 × 1280. All positions scale with the front, including its tilt. */
+.postcard-moment, .postcard-toy {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Each sheet has the clean patch on top and the moving cutout below it.
+   The patch fades in and out only while its toy is aligned with the JPEG. */
+.postcard-branch {
+  position: absolute;
+  background: var(--cutout) top / 100% 200% no-repeat;
+  animation: postcard-paper 5.2s ease both;
+}
+.postcard-toy {
+  background: var(--cutout) bottom / 100% 200% no-repeat;
+  transform-origin: var(--pivot);
+  animation: postcard-swing var(--period) steps(1, end) var(--start) both;
+}
+.postcard-mushroom {
+  /* 320 × 400 at (1600, 480), fixed loop at (1769, 508). */
+  left: 83.333333%;
+  top: 37.5%;
+  width: 16.666667%;
+  height: 31.25%;
+  --pivot: 52.8125% 7%;
+  --start: 1.083333s;
+  --period: 3.333333s;
+  --swing: 1deg;
+}
+.postcard-bauble {
+  /* 464 × 528 at (32, 64), fixed loop at (268, 90). */
+  left: 1.666667%;
+  top: 5%;
+  width: 24.166667%;
+  height: 41.25%;
+  --pivot: 50.862069% 4.924242%;
+  --start: 1.5s;
+  --period: 3.6s;
+  --swing: .86deg;
+  animation-delay: .45s;
+  animation-duration: 5.5s;
+}
+@keyframes postcard-paper {
+  0%, 12%, 94%, 100% { opacity: 0; }
+  19%, 86% { opacity: 1; }
+}
+
+/* 40 poses at 12 and 11.1 poses/s respectively. Only the toys use steps. */
+@keyframes postcard-swing {
+  0% { transform: rotate(0deg); }
+  2.5% { transform: rotate(calc(0.85 * var(--swing))); }
+  5% { transform: rotate(calc(1.62 * var(--swing))); }
+  7.5% { transform: rotate(calc(2.22 * var(--swing))); }
+  10% { transform: rotate(calc(2.62 * var(--swing))); }
+  12.5% { transform: rotate(calc(2.75 * var(--swing))); }
+  15% { transform: rotate(calc(2.44 * var(--swing))); }
+  17.5% { transform: rotate(calc(1.93 * var(--swing))); }
+  20% { transform: rotate(calc(1.31 * var(--swing))); }
+  22.5% { transform: rotate(calc(0.64 * var(--swing))); }
+  25% { transform: rotate(0deg); }
+  27.5% { transform: rotate(calc(-0.56 * var(--swing))); }
+  30% { transform: rotate(calc(-0.98 * var(--swing))); }
+  32.5% { transform: rotate(calc(-1.26 * var(--swing))); }
+  35% { transform: rotate(calc(-1.38 * var(--swing))); }
+  37.5% { transform: rotate(calc(-1.35 * var(--swing))); }
+  40% { transform: rotate(calc(-1.2 * var(--swing))); }
+  42.5% { transform: rotate(calc(-0.95 * var(--swing))); }
+  45% { transform: rotate(calc(-0.64 * var(--swing))); }
+  47.5% { transform: rotate(calc(-0.31 * var(--swing))); }
+  50% { transform: rotate(0deg); }
+  52.5% { transform: rotate(calc(0.27 * var(--swing))); }
+  55% { transform: rotate(calc(0.48 * var(--swing))); }
+  57.5% { transform: rotate(calc(0.62 * var(--swing))); }
+  60% { transform: rotate(calc(0.68 * var(--swing))); }
+  62.5% { transform: rotate(calc(0.66 * var(--swing))); }
+  65% { transform: rotate(calc(0.59 * var(--swing))); }
+  67.5% { transform: rotate(calc(0.47 * var(--swing))); }
+  70% { transform: rotate(calc(0.32 * var(--swing))); }
+  72.5% { transform: rotate(calc(0.15 * var(--swing))); }
+  75% { transform: rotate(0deg); }
+  77.5% { transform: rotate(calc(-0.13 * var(--swing))); }
+  80% { transform: rotate(calc(-0.21 * var(--swing))); }
+  82.5% { transform: rotate(calc(-0.24 * var(--swing))); }
+  85% { transform: rotate(calc(-0.22 * var(--swing))); }
+  87.5% { transform: rotate(calc(-0.18 * var(--swing))); }
+  90% { transform: rotate(calc(-0.13 * var(--swing))); }
+  92.5% { transform: rotate(calc(-0.08 * var(--swing))); }
+  95% { transform: rotate(calc(-0.03 * var(--swing))); }
+  97.5% { transform: rotate(calc(-0.01 * var(--swing))); }
+  100% { transform: rotate(0deg); }
+}
+
+/* All parts share the 1920 × 1280 print, silhouette and clean fir patch. */
+.postcard-fir { display: none; }
+@supports (mask-image: url("")) or (-webkit-mask-image: url("")) {
+  .postcard-fir, .postcard-riders, .postcard-figures, .postcard-grip, .postcard-flag {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+  }
+  .postcard-fir {
+    animation: postcard-paper 4s ease .87s both;
+  }
+  .postcard-riders, .postcard-grip, .postcard-flag {
+    --lift: -1deg;
+    animation: postcard-lift 2.25s steps(1, end) var(--start) both;
+  }
+  .postcard-riders {
+    --start: 1.68s;
+    --gap: 58.23% 0, 58.23% 25%, 58.07% 26.56%;
+    transform-origin: 40.625% 67.1875%;
+  }
+
+  /* Follow the moving hand, cancel the saddle rotation at (1119, 386)
+     and play the same tilt two 90 ms poses later about that point. */
+  .postcard-grip, .postcard-flag {
+    transform-origin: 58.28125% 30.15625%;
+  }
+  .postcard-grip { --lift: 1deg; }
+  .postcard-flag { animation-delay: calc(var(--start) + .18s); }
+
+  /* Split in the transparent gap between trunk and pole. Only the shaft
+     overlaps, by seven source pixels under the stationary grip. */
+  .postcard-figures, .postcard-flag {
+    -webkit-mask: var(--silhouette) center / 100% 100% no-repeat;
+    mask: var(--silhouette) center / 100% 100% no-repeat;
+  }
+  .postcard-figures {
+    /* Right edge follows the gap between the goat and the hanging bell. */
+    clip-path: polygon(0 0, var(--gap), 57.4% 29.45%, 68.75% 29.45%,
+      68.75% 36.72%, 100% 36.72%, 100% 67.1094%, 62.5% 67.1094%,
+      61.7708% 71.875%, 100% 71.875%, 100% 100%, 0 100%,
+      0% 54.8438%, 36.0417% 54.8438%, 37.5% 57.6563%, 40.625% 58.9063%,
+      42.4479% 58.8672%, 42.8125% 57.2656%, 42.7604% 55.8594%, 42.7604% 55.5469%,
+      40.4688% 54.1406%, 38.1771% 52.1875%, 36.3542% 50.0781%, 34.8438% 47.1875%,
+      0% 47.1875%, 0% 43.0469%, 35.3646% 43.0469%, 35.3646% 35.625%,
+      34.1667% 34.7656%, 32.4479% 34.2188%, 0% 33.6719%);
+  }
+  .postcard-flag {
+    clip-path: polygon(var(--gap), 57.29% 30%, 68.75% 30%,
+      68.75% 36.72%, 100% 36.72%, 100% 0);
+  }
+
+  /* 128 × 128 windows on the existing JPEG and its alpha mask.
+     Their top edges tuck under the figures, above the clean fir patch. */
+  .postcard-trim {
+    --region: calc(100% * var(--x) / (1920 - 128)) calc(100% * var(--y) / (1280 - 128));
+    position: absolute;
+    left: calc(100% * var(--x) / 1920);
+    top: calc(100% * var(--y) / 1280);
+    width: calc(100% * 128 / 1920);
+    height: 10%;
+    background-size: 1500% 1000%;
+    background-position: var(--region);
+    background-repeat: no-repeat;
+    -webkit-mask: var(--silhouette) var(--region) / 1500% 1000% no-repeat;
+    mask: var(--silhouette) var(--region) / 1500% 1000% no-repeat;
+    animation: postcard-sway 2.25s steps(1, end) calc(var(--start) + var(--lag)) both;
+  }
+  .postcard-pompom {
+    --x: 560;
+    --y: 416;
+    --arc: -4.35deg;
+    --lag: 0.09s;
+    transform-origin: 59.375% 21.875%;
+    clip-path: polygon(0% 7.8125%, 49.2188% 13.2813%, 75% 17.9688%,
+      92.1875% 27.3438%, 92.1875% 100%, 0% 100%);
+  }
+  .postcard-fringe-a {
+    --x: 622;
+    --y: 584;
+    --arc: -4.15deg;
+    --lag: 0.18s;
+    transform-origin: 60.1563% 42.9688%;
+    clip-path: polygon(0% 11.7188%, 39.8438% 11.7188%, 62.5% 41.4063%,
+      88.2813% 60.9375%, 78.9063% 73.4375%, 57.8125% 100%,
+      0% 77.3438%);
+  }
+  .postcard-fringe-b {
+    --x: 696;
+    --y: 636;
+    --arc: -3.45deg;
+    --lag: 0.27s;
+    transform-origin: 65.625% 43.75%;
+    clip-path: polygon(30.4688% 20.3125%, 65.625% 39.8438%, 98.4375% 54.6875%,
+      98.4375% 74.2188%, 92.1875% 91.7969%, 64.0625% 92.1875%,
+      16.4063% 79.6875%, 0% 59.375%, 21.0938% 32.8125%);
+  }
+  .postcard-bell {
+    /* Pivot (1217, 856) on the small link. Four pixels tuck under the ring. */
+    --x: 1152;
+    --y: 832;
+    --arc: 5deg;
+    --lag: .27s;
+    animation-duration: 2.05s;
+    transform-origin: 50.78125% 18.75%;
+    clip-path: polygon(37.5% 17.96875%, 100% 17.96875%, 100% 68.75%, 26.5625% 68.75%);
+  }
+}
+
+/* Each loose end trails the lift, swings back and settles before the paper fades. */
+@keyframes postcard-sway {
+  0%, 100% { transform: rotate(0deg); }
+  4% { transform: rotate(calc(.08 * var(--arc))); }
+  8% { transform: rotate(calc(.29 * var(--arc))); }
+  12% { transform: rotate(calc(.57 * var(--arc))); }
+  16% { transform: rotate(calc(.83 * var(--arc))); }
+  20% { transform: rotate(var(--arc)); }
+  24% { transform: rotate(calc(.97 * var(--arc))); }
+  28% { transform: rotate(calc(.81 * var(--arc))); }
+  32% { transform: rotate(calc(.54 * var(--arc))); }
+  36% { transform: rotate(calc(.21 * var(--arc))); }
+  40% { transform: rotate(calc(-.13 * var(--arc))); }
+  44% { transform: rotate(calc(-.42 * var(--arc))); }
+  48% { transform: rotate(calc(-.60 * var(--arc))); }
+  52% { transform: rotate(calc(-.66 * var(--arc))); }
+  56% { transform: rotate(calc(-.61 * var(--arc))); }
+  60% { transform: rotate(calc(-.49 * var(--arc))); }
+  64% { transform: rotate(calc(-.31 * var(--arc))); }
+  68% { transform: rotate(calc(-.12 * var(--arc))); }
+  72% { transform: rotate(calc(.04 * var(--arc))); }
+  76% { transform: rotate(calc(.16 * var(--arc))); }
+  80% { transform: rotate(calc(.20 * var(--arc))); }
+  84% { transform: rotate(calc(.17 * var(--arc))); }
+  88% { transform: rotate(calc(.11 * var(--arc))); }
+  92% { transform: rotate(calc(.05 * var(--arc))); }
+  96% { transform: rotate(calc(.01 * var(--arc))); }
+}
+
+/* One lift with a small counter-tilt on landing. Hold the high pose for two steps. */
+@keyframes postcard-lift {
+  0%, 100% { transform: rotate(0deg); }
+  4% { transform: rotate(calc(.04 * var(--lift))); }
+  8% { transform: rotate(calc(.14 * var(--lift))); }
+  12% { transform: rotate(calc(.31 * var(--lift))); }
+  16% { transform: rotate(calc(.52 * var(--lift))); }
+  20% { transform: rotate(calc(.75 * var(--lift))); }
+  24% { transform: rotate(calc(.96 * var(--lift))); }
+  28% { transform: rotate(calc(1.12 * var(--lift))); }
+  32% { transform: rotate(calc(1.22 * var(--lift))); }
+  36%, 40% { transform: rotate(calc(1.26 * var(--lift))); }
+  44% { transform: rotate(calc(1.20 * var(--lift))); }
+  48% { transform: rotate(calc(1.07 * var(--lift))); }
+  52% { transform: rotate(calc(.88 * var(--lift))); }
+  56% { transform: rotate(calc(.66 * var(--lift))); }
+  60% { transform: rotate(calc(.43 * var(--lift))); }
+  64% { transform: rotate(calc(.21 * var(--lift))); }
+  68% { transform: rotate(calc(.03 * var(--lift))); }
+  72% { transform: rotate(calc(-.09 * var(--lift))); }
+  76% { transform: rotate(calc(-.15 * var(--lift))); }
+  80% { transform: rotate(calc(-.16 * var(--lift))); }
+  84% { transform: rotate(calc(-.14 * var(--lift))); }
+  88% { transform: rotate(calc(-.1 * var(--lift))); }
+  92% { transform: rotate(calc(-.05 * var(--lift))); }
+  96% { transform: rotate(calc(-.015 * var(--lift))); }
+}
+
+.postcard-bulb {
+  position: absolute;
+  width: 10%;
+  height: 15%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle closest-side,
+    rgba(255,255,234,.86) 0%, rgba(255,246,165,.65) 28%, rgba(255,213,72,.36) 36%,
+    rgba(255,187,33,.16) 56%, rgba(255,175,25,0) 100%);
+  animation: postcard-warmth 5.4s ease-in-out both;
+}
+.postcard-bulb:nth-of-type(1) { left: 25.42%; top: 5.86%; }
+.postcard-bulb:nth-of-type(2) { left: 88.15%; top: 9.38%; animation-delay: .28s; }
+.postcard-bulb:nth-of-type(3) { left: 77.45%; top: 68.75%; animation-delay: .6s; }
+@keyframes postcard-warmth {
+  0%, 83%, 100% { opacity: 0; }
+  14% { opacity: .94; }
+  41% { opacity: .23; }
+  58% { opacity: .55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .postcard-moment { display: none; }
+}

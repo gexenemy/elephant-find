@@ -3,6 +3,7 @@ import { createTreeBells } from './treeBells.js'
 import { createMidnightBells } from './midnightBells.js'
 import { createFoxChimes } from './foxChimes.js'
 import { createGoldChimes } from './goldChimes.js'
+import { createPostcardBell } from './postcardBell.js'
 
 // One sound per action, even when several Blender clips move parts of the same toy.
 // The original IDs are stable. Cues 4–15 now include the find motif in the recording.
@@ -348,6 +349,7 @@ export function createSceneSounds() {
   const midnight = createMidnightBells(getContext)
   const fox = createFoxChimes(getContext)
   const gold = createGoldChimes(getContext)
+  const postcardBell = createPostcardBell(getContext)
 
   function playClip(name, volume) {
     const id = soundForClip[name]
@@ -361,6 +363,7 @@ export function createSceneSounds() {
     midnight.stop()
     fox.stop()
     gold.stop()
+    postcardBell.stop()
     controller?.abort()
     controller = null
     warming = false
@@ -372,5 +375,5 @@ export function createSceneSounds() {
     context = undefined
   }
 
-  return { prepare, preload, unlock, play, playClip, stop, dispose, playTap, bells, midnight, fox, gold }
+  return { prepare, preload, unlock, play, playClip, stop, dispose, playTap, bells, midnight, fox, gold, postcardBell }
 }

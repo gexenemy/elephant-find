@@ -41,6 +41,7 @@ const MUSIC_TRACKS = [
   'music/jingle-punks-deck-the-halls-instrumental.mp3',
 ]
 const MUSIC_VOLUME = 0.25
+const PREVIEW_REWARD = new URLSearchParams(window.location.search).get('reward') === '1'
 
 // With post-processing the tone mapping runs as the last effect (after bloom), not in the renderer.
 const POST_TONE_MAPPINGS = {
@@ -370,6 +371,8 @@ export default function App() {
   const total = ready?.targets.length ?? 1
   totalRef.current = total
   const allFound = !!ready && total > 0 && found.length >= total
+  // Give the postcard a few finds' head start, even if the last cards are dismissed quickly.
+  const prepareReward = started && (PREVIEW_REWARD || (found.length > 0 && found.length >= total - 4))
   const canUnlock = acceptsKey(allFound, pairsWon, secrets)
   useEffect(() => {
     if (!canUnlock) return
@@ -395,23 +398,20 @@ export default function App() {
     sceneSounds.gold.open()
   }
   useEffect(() => {
-    if (allFound) cardMusic.prepareReward()
-  }, [allFound, cardMusic])
+    if (prepareReward) cardMusic.prepareReward()
+  }, [prepareReward, cardMusic])
   useEffect(() => {
     if (allFound && reward) sceneSounds.midnight.prepare()
   }, [allFound, reward, sceneSounds])
-  useEffect(() => {
-    if (reward && !rewardSeen) return cardMusic.playReward(setFanfarePlaying)
-  }, [reward, rewardSeen, cardMusic])
+  const playFanfare = useCallback(() => cardMusic.playReward(setFanfarePlaying), [cardMusic])
   useEffect(() => {
     if (!ready) return
     ready.showReward = () => setReward(true) // for testing from the console
-    if (started && new URLSearchParams(window.location.search).get('reward') === '1') {
-      cardMusic.prepareReward()
+    if (started && PREVIEW_REWARD) {
       const id = setTimeout(() => setReward(true), 1200)
       return () => clearTimeout(id)
     }
-  }, [ready, started, cardMusic])
+  }, [ready, started])
   useEffect(() => {
     if (!allFound || rewardSeen || reveal || cardWait || viewCard) return
     const id = setTimeout(() => setReward(true), 1800) // let the last elephant finish its little show
@@ -554,7 +554,8 @@ export default function App() {
       )}
       {viewCard && <CardViewer key={viewCard.src} card={viewCard} onClose={() => setViewCard(null)} />}
       {!playingPairs && <FoundFx ref={fx} sceneSounds={sceneSounds} />}
-      <RewardCard open={reward} allFound={allFound} total={total} onClose={closeReward} unlocked={pairsWon}
+      <RewardCard open={reward} prepare={prepareReward} total={total} onClose={closeReward} unlocked={pairsWon}
+        onCelebrate={rewardSeen ? null : playFanfare}
         sceneSounds={sceneSounds} entry={pairsEntry} onPairs={openPairs} onExitPairs={closePairs} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>

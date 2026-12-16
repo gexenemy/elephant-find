@@ -6,6 +6,7 @@ import hearth from './pairs-hearth.webp'
 import back from './pairs-back.webp'
 import cat from './pairs-cat.webp'
 import lights from './pairs-lights.webp'
+import './postcardMoment.css'
 
 /**
  * The room and the matching game each unlock a New Year postcard.
@@ -19,6 +20,13 @@ import lights from './pairs-lights.webp'
 const LAND = 1.25 // s after opening: the card has landed (sparkle burst)
 const elephantsCard = 'reward_card.jpg?v=d64ceb6d6591'
 const pairsCard = 'reward_pairs.jpg'
+const riderPrint = { backgroundImage: `url("${elephantsCard}")` }
+const riderMask = new URL('./postcard-riders-mask.webp', import.meta.url).href
+const riderFir = new URL('./postcard-riders-fir.webp', import.meta.url).href
+const ornaments = [
+  { name: 'mushroom', src: new URL('./postcard-sprig.webp', import.meta.url).href },
+  { name: 'bauble', src: new URL('./postcard-bauble.webp', import.meta.url).href },
+]
 
 const plural = (n, one, few, many) => {
   const a = n % 10, b = n % 100
@@ -124,7 +132,50 @@ function RewardEffects({ returning }) {
   return <canvas ref={ref} className="reward-fx" />
 }
 
-export default function RewardCard({ open, allFound, total, onClose, sceneSounds, entry, onPairs, onExitPairs, unlocked }) {
+async function decodeArt(src) {
+  const image = new Image()
+  image.fetchPriority = 'low'
+  // CSS mask-image uses anonymous CORS. Match its request to avoid a second
+  // fetch right as the riders become visible.
+  if (src === riderMask) image.crossOrigin = 'anonymous'
+  image.src = src
+  await image.decode()
+  return image
+}
+
+function usePostcardArt(prepare, open, reduce) {
+  // Keep the decoded images alive across openings. Download the print first so
+  // the optional cutouts never compete with it on a slow connection.
+  const [print, setPrint] = useState(null)
+  const layers = useRef(null)
+  const requested = prepare || open
+  // A failed background request gets another chance when the card is opened.
+  useEffect(() => {
+    if (open) setPrint(previous => previous === false ? null : previous)
+  }, [open])
+
+  useEffect(() => {
+    if (!requested || print !== null) return
+    let active = true
+    decodeArt(elephantsCard).then(
+      image => { if (active) setPrint(image) },
+      () => { if (active) setPrint(false) },
+    )
+    return () => { active = false }
+  }, [requested, print])
+
+  useEffect(() => {
+    if (!print || reduce || layers.current) return
+    const batch = {}
+    layers.current = batch
+    Promise.all([riderMask, riderFir, ...ornaments.map(item => item.src)].map(decodeArt))
+      .then(images => { batch.images = images }, () => { layers.current = null })
+  }, [print, reduce, open])
+
+  return { print, layers, retry: () => setPrint(null) }
+}
+
+export default function RewardCard({ open, prepare, total, onClose, sceneSounds, entry, onPairs, onExitPairs, unlocked, onCelebrate }) {
   // Keep the room paused across transitions, with only one dialog mounted.
   const [saved, setSaved] = useState(null)
   const exitPairs = useCallback((round, destination) => {
@@ -133,11 +184,18 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
     onExitPairs(destination, won)
   }, [onExitPairs, total])
 
+  const reduce = useSyncExternalStore(subscribeMotion, reducedMotion)
+  const art = usePostcardArt(prepare, open, reduce)
+  const showing = open && !entry && (!!art.print || (unlocked && !saved))
+  useEffect(() => {
+    if (showing) return onCelebrate?.()
+  }, [showing, onCelebrate])
+
   // Keep the four image resources reachable after decode(), including when
   // the player closes the postcard and enters via the room shortcut instead.
   const boardArt = useRef(null)
   useEffect(() => {
-    if (!open || entry || boardArt.current) return
+    if (!showing || boardArt.current) return
     boardArt.current = [hearth, back, cat, lights].map(src => {
       const image = new Image()
       image.fetchPriority = 'low'
@@ -145,40 +203,115 @@ export default function RewardCard({ open, allFound, total, onClose, sceneSounds
       image.decode().catch(() => {}) // The normal CSS and SVG loads still work if decoding fails.
       return image
     })
-  }, [open, entry])
+  }, [showing])
 
-  if (allFound) preload(elephantsCard, { as: 'image' })
   if (!open) return null
   if (entry) {
     preload(pairsCard, { as: 'image', fetchPriority: 'low' })
     return <PairsGame initial={saved} entry={entry} sceneSounds={sceneSounds} onExit={exitPairs} />
   }
 
-  return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={onPairs} />
+  return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={onPairs}
+    bell={sceneSounds.postcardBell} art={art} reduce={reduce} />
 }
 
-function Greeting({ total, onClose, saved, unlocked, onPairs }) {
+function PostcardMoment({ card, bell, layers }) {
+  const [playing, setPlaying] = useState(false)
+  useEffect(() => {
+    let active = true
+    const turn = card.current.getAnimations().find(a => a.animationName === 'reward-fly')
+    // Sample once at landing. Late layers can animate the next opening, never
+    // interrupt reading the static card with a delayed swing and chime.
+    Promise.resolve(turn?.finished).then(() => {
+      if (active && layers.current?.images) setPlaying(true)
+    }, () => {}) // The entrance was cancelled by closing the card or reducing motion.
+    return () => { active = false }
+  }, [card, layers])
+
+  useEffect(() => {
+    if (!playing) return
+    document.addEventListener('visibilitychange', bell.stop)
+    return () => {
+      document.removeEventListener('visibilitychange', bell.stop)
+      bell.stop()
+    }
+  }, [playing, bell])
+
+  function onSwing(event) {
+    if (document.hidden || event.animationName !== 'postcard-sway') return
+    const swing = event.currentTarget.getAnimations().find(a => a.animationName === event.animationName)
+    if (swing?.playState !== 'running') return
+    const { delay, duration } = swing.effect.getTiming()
+    bell.play(duration / 1000, (swing.currentTime - delay) / 1000)
+  }
+
+  if (!playing) return null
+  return (
+    <div className="postcard-moment" aria-hidden="true">
+      {ornaments.map(({ name, src }) => (
+        <div key={name} className={`postcard-branch postcard-${name}`} style={{ '--cutout': `url("${src}")` }}>
+          <div className="postcard-toy" />
+        </div>
+      ))}
+      <div className="postcard-fir" style={{ backgroundImage: `url("${riderFir}")` }}>
+        <div className="postcard-riders" style={{ '--silhouette': `url("${riderMask}")` }}>
+          <div className="postcard-grip">
+            <div className="postcard-flag" style={riderPrint} />
+          </div>
+          <div className="postcard-trim postcard-pompom" style={riderPrint} />
+          <div className="postcard-trim postcard-fringe-a" style={riderPrint} />
+          <div className="postcard-trim postcard-fringe-b" style={riderPrint} />
+          <div className="postcard-trim postcard-bell" style={riderPrint} onAnimationStart={onSwing} />
+          <div className="postcard-figures" style={riderPrint} />
+        </div>
+      </div>
+      <i className="postcard-bulb" />
+      <i className="postcard-bulb" />
+      <i className="postcard-bulb" onAnimationEnd={() => setPlaying(false)} />
+    </div>
+  )
+}
+
+function Greeting({ total, onClose, saved, unlocked, onPairs, bell, art, reduce }) {
   const card = useRef(null)
   const tilt = useRef(null)
   const playButton = useRef(null)
   const [second, setSecond] = useState(unlocked && !saved)
   const returning = !!saved
   const resume = saved && (saved.moves > 0 || saved.open.length > 0)
-  const reduce = useSyncExternalStore(subscribeMotion, reducedMotion)
+  const waiting = !second && !art.print
+  const title = `Ура! Все ${total} ${plural(total, 'слон найден', 'слона найдены', 'слонов найдены')}!`
 
   useLayoutEffect(() => {
-    if (returning || reduce) return
+    if (returning || reduce || waiting) return
     // The glow (reward-breathe) continues indefinitely after the turn.
     const el = card.current
     const turn = el.getAnimations().find(a => a.animationName === 'reward-fly')
     if (turn) return trackCardTurn(el, turn)
-  }, [returning, reduce])
+  }, [returning, reduce, waiting])
 
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape' && !e.repeat) onClose() }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [onClose])
+
+  // The room is already paused. Keep Escape and both exits available even
+  // if the connection drops before the illustration arrives.
+  if (waiting) return (
+    <div className="reward reward-return" role="dialog" aria-modal="true" aria-label="Новогодняя открытка">
+      <div className="reward-title"><span>{title}</span></div>
+      <div className="reward-title" role="status">
+        <span>{art.print === false ? 'Не удалось загрузить открытку' : 'Загружаем открытку…'}</span>
+      </div>
+      <div className="reward-actions">
+        <button onClick={onClose}>В комнату</button>
+        {art.print === false && <button className="primary" onClick={art.retry}>Попробовать ещё раз</button>}
+        {unlocked && <button onClick={() => setSecond(true)}>Вторая открытка</button>}
+        <button onClick={onPairs}>{resume ? 'Продолжить партию' : 'Найди пару'}</button>
+      </div>
+    </div>
+  )
 
   // the card leans a little after the mouse
   const onMove = (e) => {
@@ -202,8 +335,7 @@ function Greeting({ total, onClose, saved, unlocked, onPairs }) {
       aria-label="Новогодняя открытка" onPointerDown={(e) => e.stopPropagation()}>
       {!reduce && <RewardEffects returning={returning} />}
       <div className="reward-title">
-        <span>{second ? 'Все пары найдены!' :
-          `Ура! Все ${total} ${plural(total, 'слон найден', 'слона найдены', 'слонов найдены')}!`}</span>
+        <span>{second ? 'Все пары найдены!' : title}</span>
       </div>
       <div className="reward-stage" onMouseMove={onMove} onMouseLeave={onLeave}>
         <div className="reward-tilt" ref={tilt}>
@@ -212,6 +344,7 @@ function Greeting({ total, onClose, saved, unlocked, onPairs }) {
               <img src={second ? pairsCard : elephantsCard} draggable={false}
                 alt={second ? 'С Новым годом! Слонёнок на козлике летит над зимним городом' :
                   'С Новым годом! Слонёнок с флажком на козлике среди ёлочных игрушек'} />
+              {!second && !reduce && !returning && <PostcardMoment card={card} bell={bell} layers={art.layers} />}
               <div className="reward-shine" />
               <div className="reward-gleam" />
             </div>
