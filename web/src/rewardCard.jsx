@@ -23,6 +23,8 @@ const pairsCard = 'reward_pairs.jpg'
 const riderPrint = { backgroundImage: `url("${elephantsCard}")` }
 const riderMask = new URL('./postcard-riders-mask.webp', import.meta.url).href
 const riderFir = new URL('./postcard-riders-fir.webp', import.meta.url).href
+const riderMask1x = new URL('./postcard-riders-mask-960.webp', import.meta.url).href
+const riderFir1x = new URL('./postcard-riders-fir-960.webp', import.meta.url).href
 const ornaments = [
   { name: 'mushroom', src: new URL('./postcard-sprig.webp', import.meta.url).href },
   { name: 'bauble', src: new URL('./postcard-bauble.webp', import.meta.url).href },
@@ -137,7 +139,7 @@ async function decodeArt(src) {
   image.fetchPriority = 'low'
   // CSS mask-image uses anonymous CORS. Match its request to avoid a second
   // fetch right as the riders become visible.
-  if (src === riderMask) image.crossOrigin = 'anonymous'
+  if (src === riderMask || src === riderMask1x) image.crossOrigin = 'anonymous'
   image.src = src
   await image.decode()
   return image
@@ -166,9 +168,13 @@ function usePostcardArt(prepare, open, reduce) {
 
   useEffect(() => {
     if (!print || reduce || layers.current) return
-    const batch = {}
+    // The card is at most 960 CSS pixels wide. On 1x displays avoid rasterizing
+    // two full-size helper textures on landing. The print stays at 1920 × 1280.
+    const batch = window.devicePixelRatio > 1
+      ? { mask: riderMask, fir: riderFir }
+      : { mask: riderMask1x, fir: riderFir1x }
     layers.current = batch
-    Promise.all([riderMask, riderFir, ...ornaments.map(item => item.src)].map(decodeArt))
+    Promise.all([batch.mask, batch.fir, ...ornaments.map(item => item.src)].map(decodeArt))
       .then(images => { batch.images = images }, () => { layers.current = null })
   }, [print, reduce, open])
 
@@ -246,6 +252,7 @@ function PostcardMoment({ card, bell, layers }) {
   }
 
   if (!playing) return null
+  const { mask, fir } = layers.current
   return (
     <div className="postcard-moment" aria-hidden="true">
       {ornaments.map(({ name, src }) => (
@@ -253,8 +260,8 @@ function PostcardMoment({ card, bell, layers }) {
           <div className="postcard-toy" />
         </div>
       ))}
-      <div className="postcard-fir" style={{ backgroundImage: `url("${riderFir}")` }}>
-        <div className="postcard-riders" style={{ '--silhouette': `url("${riderMask}")` }}>
+      <div className="postcard-fir" style={{ backgroundImage: `url("${fir}")` }}>
+        <div className="postcard-riders" style={{ '--silhouette': `url("${mask}")` }}>
           <div className="postcard-grip">
             <div className="postcard-flag" style={riderPrint} />
           </div>
