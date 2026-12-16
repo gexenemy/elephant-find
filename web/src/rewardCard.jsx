@@ -339,7 +339,7 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, art, reduce 
       </div>
       <div className="reward-stage" onMouseMove={onMove} onMouseLeave={onLeave}>
         <div className="reward-tilt" ref={tilt}>
-          <div className="reward-card" ref={card}>
+          <div className={second ? 'reward-card' : 'reward-card reward-paper'} ref={card}>
             <div className="reward-face reward-front">
               <img src={second ? pairsCard : elephantsCard} draggable={false}
                 alt={second ? 'С Новым годом! Слонёнок на козлике летит над зимним городом' :

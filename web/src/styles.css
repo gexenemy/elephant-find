@@ -137,8 +137,20 @@ html, body { overflow: hidden; }
 @keyframes reward-breathe { 0%, 100% { filter: drop-shadow(0 0 18px rgba(255,190,90,.35)); } 50% { filter: drop-shadow(0 0 34px rgba(255,200,110,.6)); } }
 /* Face forward by default, including reduced motion and a saved round. */
 .reward-card:not(.show-back) .reward-back, .reward-card.show-back .reward-front { visibility: hidden; }
-.reward-face { position: absolute; inset: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 3px #e9c46f, 0 0 0 6px rgba(120,40,10,.9), 0 24px 60px rgba(0,0,0,.6); }
+.reward-face, .reward-paper:not(.show-back)::after {
+  position: absolute; inset: 0; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 0 0 3px #e9c46f, 0 0 0 6px rgba(120,40,10,.9), 0 24px 60px rgba(0,0,0,.6);
+}
 .reward-front img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+/* Draw the rounded frame over the first print. A rounded overflow clip on
+   the whole stack stalls the first turn and the first masked rider pose. */
+.reward-paper .reward-front { border-radius: 0; box-shadow: none; }
+.reward-paper:not(.show-back)::after { content: ''; pointer-events: none; }
+/* Cut only the four tips of the JPEG, under the opaque gold rim. */
+.reward-paper .reward-front img {
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px),
+    calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+}
 .reward-back { transform: rotateY(180deg); display: grid; place-items: center;
   background: radial-gradient(circle at 50% 45%, #c8282b 0%, #8e1418 60%, #5c0a0e 100%); }
 .reward-back::before { content: ''; position: absolute; inset: 14px; border: 2px solid rgba(240,200,110,.85); border-radius: 8px; }
