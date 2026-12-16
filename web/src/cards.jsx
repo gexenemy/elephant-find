@@ -32,7 +32,7 @@ export const CARDS = {
     ],
   },
   2: {
-    title: 'Слон на лошадке-качалке',
+    title: 'Слон на коне-качалке',
     src: 'ui/cards/card_02.webp',
     thumb: 'ui/cards/card_02_thumb.webp',
     twinkles: [
@@ -44,7 +44,7 @@ export const CARDS = {
     ],
   },
   3: {
-    title: 'Слон в кораблике',
+    title: 'Слон на паруснике',
     src: 'ui/cards/card_03.webp',
     thumb: 'ui/cards/card_03_thumb.webp',
     twinkles: [
@@ -91,7 +91,7 @@ export const CARDS = {
     ],
   },
   6: {
-    title: 'Слон в ветках ёлки',
+    title: 'Слон среди ветвей ёлки',
     src: 'ui/cards/card_06.webp',
     thumb: 'ui/cards/card_06_thumb.webp',
     twinkles: [
@@ -122,7 +122,7 @@ export const CARDS = {
     ],
   },
   8: {
-    title: 'Слон в вагончике поезда',
+    title: 'Слон в вагоне',
     src: 'ui/cards/card_08.webp',
     thumb: 'ui/cards/card_08_thumb.webp',
     twinkles: [
@@ -198,7 +198,7 @@ export const CARDS = {
 // Kept outside CARDS, whose keys also define the 24 tiles in the matching game.
 const goldTw = twIn(1086, 1448)
 export const goldCard = {
-  title: 'Тринадцатый слонёнок',
+  title: 'Тринадцатый слон',
   src: goldImage, w: 1086, h: 1448,
   twinkles: [
     goldTw('flake', 184, 313, 41), goldTw('flake', 955, 503, 37),
@@ -404,7 +404,7 @@ export function CardReveal({ id, at, onShow, onFly, onDone }) {
           <CardFaces card={card} src={src} imageRef={image} faceRef={face} />
         </div>
       </div>
-      <div className="card-caption"><b>Новая карточка!</b><span>{card.title}</span></div>
+      <div className="card-caption"><b>Новая карта!</b><span>{card.title}</span></div>
     </div>
   )
 }

@@ -84,7 +84,7 @@ export default function CottagePicture({ sceneSounds, frame, links }) {
     }
     raf.current = requestAnimationFrame(tick)
   }
-  return <button data-room-object="" aria-label="Оживить домик над камином" onClick={play} style={{
+  return <button data-room-object="" aria-label="Оживить картину над камином" onClick={play} style={{
     position: 'absolute', background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
     left: (frame.fw - 1917 * scale) / 2 + 1180 * scale - frame.ox,
     top: (frame.fh - 1080 * scale) / 2 - frame.oy,

@@ -411,11 +411,16 @@ html, body { overflow: hidden; }
 .card-warmup .card-wrap { transform: rotateY(12deg); }
 /* The warmup lasts only a few frames. Start past the normal reveal delay. */
 .card-warmup .card-rays, .card-warmup .card-preview::before { animation-delay: -.9s, 0s; }
-.card-viewer { cursor: zoom-out; }
-/* 25.11: a card opened from the drawer: the drawer stays up (FoundPanel pinned, drawn above the dimmed backdrop) and the
-   card sits in the space above it, so other cards can be picked right away */
-.card-viewer { --fph: calc(var(--fpw) * 419 / 2154); padding-bottom: calc(var(--fph) * .9); box-sizing: border-box; }
-.card-viewer .card-stage { height: min(74vh, 120vw, calc(100vh - var(--fph) * .9 - 6vh)); }
+.card-viewer { cursor: zoom-out; box-sizing: border-box; }
+/* The open drawer stays clickable. Let the caption reserve its own height above it. */
+.card-viewer:not(.gold-viewer) {
+  padding: 2vh 0 calc(var(--fpw) * 419 / 2154 + max(9px, 1vh));
+  grid-template-rows: minmax(0, min(74vh, 120vw)) auto;
+  align-content: center;
+  row-gap: 2vh;
+}
+.card-viewer:not(.gold-viewer) .card-stage { height: 100%; min-height: 0; perspective: max(1600px, 125vh); }
+.card-viewer:not(.gold-viewer) .card-caption { position: static; max-width: 94vw; text-align: center; }
 /* The bonus card lives on the shelf, so no pinned drawer below it. */
 .gold-viewer { padding-bottom: 10vh; }
 .gold-viewer .card-stage { height: min(75vh, 116vw); }

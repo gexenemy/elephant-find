@@ -349,8 +349,8 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, art, reduce 
           <div className={second ? 'reward-card' : 'reward-card reward-paper'} ref={card}>
             <div className="reward-face reward-front">
               <img src={second ? pairsCard : elephantsCard} draggable={false}
-                alt={second ? 'С Новым годом! Слонёнок на козлике летит над зимним городом' :
-                  'С Новым годом! Слонёнок с флажком на козлике среди ёлочных игрушек'} />
+                alt={second ? 'С Новым годом! Слон верхом на горном козле летит над зимним городом' :
+                  'С Новым годом! Среди еловых ветвей слон верхом на горном козле держит жёлтый флаг'} />
               {!second && !reduce && !returning && <PostcardMoment card={card} bell={bell} layers={art.layers} />}
               <div className="reward-shine" />
               <div className="reward-gleam" />

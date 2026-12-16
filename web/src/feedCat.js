@@ -119,11 +119,10 @@ export function createFeeding(scene, camera, canvas, cat, onSecret) {
   function poseDrag(t) {
     const { x, y, near, touch } = grip
     const size = 80 + 98 * smoothstep(x, 170, 1790)
-    // Let the tail trail to the right as the pointer reaches the windowsill.
-    // Keep the fish below the nose instead of covering the cat's eyes.
+    // Keep the flank under the mitten and below the cat's eyes before it lifts its head.
     const approach = 1 - smoothstep(Math.hypot(x - 106, y - 500), 55, 140)
-    atPixel(carried.position, x + (.12 + .44 * approach) * size,
-      y + lerp(touch ? -40 : -14, 14, approach))
+    atPixel(carried.position, x + .12 * size,
+      y + lerp(touch ? -40 : -14, 24, approach))
     carried.scale.setScalar(unitsAt(carried.position) * size)
     carried.rotation.set(1.05, -.517, lerp(.13, -.22, approach), 'ZXY')
     carried.material.color.copy(fish.material.color).multiplyScalar(near ? 2.4 : 1.8)
@@ -155,8 +154,8 @@ export function createFeeding(scene, camera, canvas, cat, onSecret) {
       const size = unitsAt(carried.position) * 74 * (1 - take)
       carried.rotation.set(1.05, -.517, reduced ? 0 : -.22 - .16 * take, 'ZXY')
       carried.scale.setScalar(size)
-      // Bring the nose of the fish to the actual lip, with the tail outside.
-      temp.set(-.4, .05, .22).applyQuaternion(carried.quaternion)
+      // Grip the upper flank just behind the gills, with the head on the left.
+      temp.set(-.15, .06, -.045).applyQuaternion(carried.quaternion)
       carried.position.addScaledVector(temp, -size).lerp(start, 1 - offer)
       carried.morphTargetInfluences[0] = reduced ? 0 : .22 * Math.sin(t * 14) ** 2
       carried.morphTargetInfluences[1] = 0
