@@ -409,6 +409,15 @@ html, body { overflow: hidden; }
 /* Below one alpha step, but eligible for painting. */
 .card-warmup { position: fixed; inset: 0; z-index: 39; pointer-events: none; opacity: .003; }
 .card-warmup .card-wrap { transform: rotateY(12deg); }
+/* Prime the postcard's broad shadow and scaled JPEG in the same eight frames.
+   A thumbnail misses the large rounded shadow path. Reuse the fireplace image
+   only when it's already part of the room. Keep both postcards lazy. */
+.card-warmup::after {
+  content: ''; position: absolute; inset: 0; margin: auto;
+  width: min(540px, 100%); height: min(420px, 100%);
+  border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.6);
+}
+.stage:has(.fire-glow) ~ .card-warmup::after { background: url('/fire/glow.jpg') center / 100% 100% no-repeat; }
 /* The warmup lasts only a few frames. Start past the normal reveal delay. */
 .card-warmup .card-rays, .card-warmup .card-preview::before { animation-delay: -.9s, 0s; }
 .card-viewer { cursor: zoom-out; box-sizing: border-box; }

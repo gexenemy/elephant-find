@@ -25,18 +25,14 @@ const ornaments = [
   { name: 'mushroom', src: new URL('./postcard-sprig.webp', import.meta.url).href },
   { name: 'bauble', src: new URL('./postcard-bauble.webp', import.meta.url).href },
 ]
+// Both cards keep the 1920 × 1280 print for the moving cutouts. Limit only
+// the masks and background patches to 960 × 640 to reduce first-frame work.
 const branches = {
   src: elephantsCard,
   mask: new URL('./postcard-riders-mask-960.webp', import.meta.url).href,
   patch: new URL('./postcard-riders-fir-960.webp', import.meta.url).href,
-  highDpi: {
-    mask: new URL('./postcard-riders-mask.webp', import.meta.url).href,
-    patch: new URL('./postcard-riders-fir.webp', import.meta.url).href,
-  },
   extras: ornaments.map(item => item.src),
 }
-// Keep the full-resolution print. The flight mask and sky are small enough
-// to rasterize on the first frame even on high-DPI displays.
 const flight = {
   src: pairsCard,
   mask: new URL('./postcard-flight-mask-960.webp', import.meta.url).href,
@@ -181,7 +177,7 @@ function usePostcardArt(art, prepare, open, reduce) {
 
   useEffect(() => {
     if (!requested || !print || reduce || layers.current) return
-    const { mask, patch } = window.devicePixelRatio > 1 && art.highDpi ? art.highDpi : art
+    const { mask, patch } = art
     const batch = { mask, patch }
     layers.current = batch
     Promise.all([decodeArt(mask, true), decodeArt(patch), ...(art.extras ?? []).map(src => decodeArt(src))])

@@ -104,6 +104,19 @@
   .postcard-fir {
     animation: postcard-paper 4s ease .87s both;
   }
+
+  /* The fir stays transparent for 1.35s (.87s + 12% of 4s). Let the browser
+     paint the masked pieces in batches during that hold, all by 1.12s.
+     Only visibility changes here. Motion and the bell keep their own clocks. */
+  .postcard-figures, .postcard-flag, .postcard-trim {
+    transition: visibility 0s .6s;
+  }
+  .postcard-flag { transition-delay: .8s; }
+  .postcard-trim { transition-delay: calc(.85s + var(--lag)); }
+  @starting-style {
+    .postcard-figures, .postcard-flag, .postcard-trim { visibility: hidden; }
+  }
+
   .postcard-riders, .postcard-grip, .postcard-flag {
     --lift: -1deg;
     animation: postcard-lift 2.25s steps(1, end) var(--start) both;
