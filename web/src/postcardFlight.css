@@ -1,0 +1,141 @@
+/* The sky patch only covers the flying silhouettes. The original JPEG
+   remains visible around them, including both inscriptions and the town. */
+.postcard-flight { display: none; }
+@supports (mask-image: url("")) or (-webkit-mask-image: url("")) {
+  @media (prefers-reduced-motion: no-preference) {
+    .postcard-flight { display: block; }
+  }
+}
+.postcard-flight, .flight-team {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.postcard-flight {
+  background-size: 100% 100%;
+  animation: flight-paper 6s ease both;
+}
+@keyframes flight-paper {
+  0%, 96%, 100% { opacity: 0; }
+  8%, 86% { opacity: 1; }
+}
+
+/* Crop both the print and the mask in the same source coordinates. */
+.flight-cut {
+  --region: calc(100% * var(--x) / (1920 - var(--w))) calc(100% * var(--y) / (1280 - var(--h)));
+  --sheet: calc(192000% / var(--w)) calc(128000% / var(--h));
+  position: absolute;
+  left: calc(100% * var(--x) / 1920);
+  top: calc(100% * var(--y) / 1280);
+  width: calc(100% * var(--w) / 1920);
+  height: calc(100% * var(--h) / 1280);
+  background: var(--print) var(--region) / var(--sheet) no-repeat;
+  -webkit-mask: var(--silhouette) var(--region) / var(--sheet) no-repeat;
+  mask: var(--silhouette) var(--region) / var(--sheet) no-repeat;
+}
+.flight-team {
+  transform-origin: 60% 35%;
+  animation: flight-bound 4s steps(3, end) .6s both;
+}
+.flight-body {
+  --x: 748;
+  --y: 80;
+  --w: 800;
+  --h: 720;
+  /* Cut just below the bell ring and across the end of the red cap.
+     The lower left corner belongs to the green present. */
+  clip-path: polygon(0 0, 100% 0, 100% 57.5%, 82.25% 57.5%, 82.25% 65%,
+    100% 65%, 100% 100%, 8.5% 100%, 8.5% 74%, 0 74%, 0 27%,
+    24% 27%, 26.125% 20.8333%, 27.75% 12%, 0 12%);
+}
+.flight-pompom {
+  --x: 872;
+  --y: 172;
+  --w: 96;
+  --h: 100;
+  --arc: -10deg;
+  clip-path: polygon(0 0, 100% 0, 100% 36%, 90% 58%, 74% 100%, 0 100%);
+  transform-origin: 88% 57%;
+  animation: postcard-sway 3.65s steps(2, end) .77s both;
+}
+.flight-bell {
+  --x: 1406;
+  --y: 490;
+  --w: 56;
+  --h: 58;
+  --swing: 5.2deg;
+  transform-origin: 48% 5%;
+  animation: postcard-swing 3.7s steps(1, end) .89s both;
+}
+
+/* Two bounds, the second smaller. Keep the rear hooves above WEB TECH. */
+@keyframes flight-bound {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  5%  { transform: translate(.09%, -.14%) rotate(-.21deg); }
+  10% { transform: translate(.41%, -.86%) rotate(-1.04deg); }
+  15% { transform: translate(.94%, -2.04%) rotate(-1.93deg); }
+  20% { transform: translate(1.58%, -3.2%) rotate(-2.32deg); }
+  25% { transform: translate(2.12%, -3.87%) rotate(-2.05deg); }
+  30% { transform: translate(2.47%, -3.84%) rotate(-1.26deg); }
+  35% { transform: translate(2.59%, -3.13%) rotate(-.14deg); }
+  40% { transform: translate(2.46%, -2.08%) rotate(.73deg); }
+  45% { transform: translate(2.14%, -1.18%) rotate(1.03deg); }
+  50% { transform: translate(1.79%, -.87%) rotate(.56deg); }
+  55% { transform: translate(1.59%, -1.19%) rotate(-.32deg); }
+  60% { transform: translate(1.55%, -1.91%) rotate(-1.06deg); }
+  65% { transform: translate(1.5%, -2.44%) rotate(-1.19deg); }
+  70% { transform: translate(1.35%, -2.49%) rotate(-.7deg); }
+  75% { transform: translate(1.06%, -2.06%) rotate(-.03deg); }
+  80% { transform: translate(.67%, -1.37%) rotate(.43deg); }
+  85% { transform: translate(.34%, -.68%) rotate(.52deg); }
+  90% { transform: translate(.13%, -.24%) rotate(.32deg); }
+  95% { transform: translate(.03%, -.05%) rotate(.08deg); }
+}
+
+.flight-parcel {
+  animation: flight-trail 3s steps(4, end) var(--delay) both;
+}
+@keyframes flight-trail {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  10% { transform: translate(3%, -6%) rotate(calc(var(--spin) * .28)); }
+  20% { transform: translate(10%, -19%) rotate(calc(var(--spin) * .8)); }
+  30% { transform: translate(16%, -25%) rotate(var(--spin)); }
+  40% { transform: translate(17%, -20%) rotate(calc(var(--spin) * .66)); }
+  50% { transform: translate(13%, -10%) rotate(calc(var(--spin) * .05)); }
+  60% { transform: translate(6%, -4%) rotate(calc(var(--spin) * -.39)); }
+  70% { transform: translate(1%, -5%) rotate(calc(var(--spin) * -.43)); }
+  80% { transform: translate(-1%, -6%) rotate(calc(var(--spin) * -.2)); }
+  90% { transform: translate(-.5%, -2%) rotate(calc(var(--spin) * -.04)); }
+}
+
+/* A soft response from the moon, the tree and the clock tower. */
+.postcard-flight i {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, #fff5bbbc, #ffc75257 32%, transparent);
+  animation: flight-light 3s ease-in-out both;
+}
+.postcard-flight .flight-moon {
+  left: 94.2%;
+  top: 11.6%;
+  width: 11%;
+  background: radial-gradient(closest-side, #ffface75, #ffe09f36 48%, transparent);
+  animation-duration: 4.5s;
+}
+.postcard-flight .flight-star {
+  left: 69.45%;
+  top: 71.2%;
+  width: 6%;
+  animation-delay: 1.28s;
+}
+.postcard-flight .flight-clock {
+  left: 60.93%;
+  top: 75.4%;
+  width: 4.4%;
+  animation-delay: 2.08s;
+}
+@keyframes flight-light {
+  0%, 100% { opacity: 0; }
+  44% { opacity: 1; }
+}

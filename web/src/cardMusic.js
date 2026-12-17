@@ -45,7 +45,7 @@ function playBuffer(ctx, buffer, level, onEnd, passage = [], softIntro = false) 
 }
 
 export function createCardMusic() {
-  let context, recording, rewardRecording, voice
+  let context, recording, rewardRecording, flight, voice
   let request = 0
   let lastFind = -Infinity, softReveal = false
 
@@ -133,16 +133,48 @@ export function createCardMusic() {
     }
   }
 
+  // Only the matching game needs this recording. Keep the decoded buffer
+  // for replays, without letting a late download start halfway through a leap.
+  function prepareFlight() {
+    if (flight) return
+    prepare()
+    if (!context) return
+    const entry = {}
+    flight = entry
+    decodeRecording(context, 'sounds/postcard-flight.mp3').then(
+      buffer => { entry.buffer = buffer },
+      () => { if (flight === entry) flight = null },
+    )
+  }
+
+  function playFlight(setPlaying, elapsed) {
+    const ctx = context
+    if (!flight?.buffer || ctx?.state !== 'running' || elapsed > .25) return
+    const latency = Math.min(.08, (ctx.baseLatency || 0) + (ctx.outputLatency || 0))
+    let music = playBuffer(ctx, flight.buffer, .34, finish, [elapsed + latency])
+    setPlaying(true)
+    function finish() {
+      if (!music) return
+      music = null
+      setPlaying(false)
+    }
+    return () => {
+      music?.stop()
+      finish()
+    }
+  }
+
   function dispose() {
     request++
     context?.close().catch(() => {})
     context = null
     recording = null
     rewardRecording = null
+    flight = null
     voice = null
     lastFind = -Infinity
     softReveal = false
   }
 
-  return { prepare, onFind, play, prepareReward, playReward, dispose }
+  return { prepare, onFind, play, prepareReward, playReward, prepareFlight, playFlight, dispose }
 }

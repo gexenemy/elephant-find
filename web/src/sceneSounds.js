@@ -61,7 +61,6 @@ export const PAW_SOUNDS = [
   'paw-glass.mp3', 'paw-glass-2.mp3', 'paw-glass-3.mp3',
   'paw-glass-4.mp3', 'paw-glass-5.mp3', 'paw-glass-6.mp3',
 ]
-const TAP_SOUND = 'tap-glint.mp3'
 
 const levels = {
   2: 0.42, 3: 0.38,
@@ -90,7 +89,6 @@ const levels = {
 
 // The build and the player use the same order for the recordings in the release pack.
 export const sceneSoundIds = [
-  TAP_SOUND,
   ...Array.from({ length: 53 }, (_, i) => i + 2),
   ...Object.keys(levels).filter(key => key.includes('.')),
 ]
@@ -143,8 +141,6 @@ async function readSoundPack(pack, signal, load) {
 export function createSceneSounds() {
   let context, controller
   let lastFindId
-  let lastTap = -Infinity, tapIndex = 0
-  const tapRates = [1, 1.035, 0.965, 1.018]
   let warming = false
   const buffers = new Map()
   const voices = new Map()
@@ -165,17 +161,6 @@ export function createSceneSounds() {
   function unlock() {
     const ctx = getContext()
     if (ctx && ctx.state !== 'running') return ctx.resume().catch(() => {})
-  }
-
-  function playTap(soft) {
-    // The short glint is first in the pack. Keep rapid presses from buzzing.
-    const now = performance.now()
-    if (document.hidden || now - lastTap < 60) return
-    lastTap = now
-    play(TAP_SOUND, {
-      rate: tapRates[tapIndex++ % tapRates.length] * (soft ? 0.92 : 1),
-      volume: soft ? 0.15 : 0.34,
-    })
   }
 
   async function recording(id, signal, priority) {
@@ -266,8 +251,8 @@ export function createSceneSounds() {
 
   function play(id, { offset = 0, rate = 1, volume = levels[id] ?? 0.45, loop = false } = {}) {
     const requested = performance.now()
-    // A rapid second press can arrive while a quiet tail is still ringing.
-    stop(id, id === TAP_SOUND || id === 'pairs-flip.mp3' ? .012 : 0)
+    // Let a card flip fade out briefly when the next flip starts.
+    stop(id, id === 'pairs-flip.mp3' ? .012 : 0)
     if (typeof id === 'number' && id >= 4) {
       if (numberedVoices.size >= 4) stop(numberedVoices.values().next().value)
       numberedVoices.add(id)
@@ -368,12 +353,11 @@ export function createSceneSounds() {
     controller = null
     warming = false
     for (const id of voices.keys()) stop(id)
-    lastTap = -Infinity
     lastFindId = undefined
     buffers.clear()
     context?.close().catch(() => {})
     context = undefined
   }
 
-  return { prepare, preload, unlock, play, playClip, stop, dispose, playTap, bells, midnight, fox, gold, postcardBell }
+  return { prepare, preload, unlock, play, playClip, stop, dispose, bells, midnight, fox, gold, postcardBell }
 }

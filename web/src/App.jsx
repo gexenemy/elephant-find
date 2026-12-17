@@ -99,7 +99,7 @@ export default function App() {
     }
   }, [sceneSounds])
   const music = useRef(null)
-  const [fanfarePlaying, setFanfarePlaying] = useState(false)
+  const [postcardPlaying, setPostcardPlaying] = useState(false)
   const [treePlaying, setTreePlaying] = useState(false)
   const [secrets, onSecret] = useReducer(recordSecret, [])
   const [echo] = useState(() => createGarlandEcho(sceneSounds.bells, setTreePlaying, Math.random, onSecret))
@@ -136,10 +136,10 @@ export default function App() {
   useEffect(() => {
     const audio = music.current
     const from = audio.volume
-    const to = fanfarePlaying || treePlaying ? MUSIC_VOLUME * 0.18 : MUSIC_VOLUME
+    const to = postcardPlaying || treePlaying ? MUSIC_VOLUME * 0.18 : MUSIC_VOLUME
     if (from === to) return
     const start = performance.now()
-    const duration = fanfarePlaying || treePlaying ? 240 : 650
+    const duration = postcardPlaying || treePlaying ? 240 : 650
     let frame
     function fade(now) {
       const t = Math.max(0, Math.min(1, (now - start) / duration))
@@ -148,7 +148,7 @@ export default function App() {
     }
     frame = requestAnimationFrame(fade)
     return () => cancelAnimationFrame(frame)
-  }, [fanfarePlaying, treePlaying])
+  }, [postcardPlaying, treePlaying])
   const playMusic = useCallback(() => {
     const audio = music.current
     if (!audio || !audio.paused) return
@@ -273,10 +273,8 @@ export default function App() {
   const contact = useCallback((event, kind) => {
     if (!feedback || event.button !== 0 || handled.current.has(event)) return
     handled.current.add(event)
-    // Finds already have an immediate, voiced attack in their own recording.
-    if (kind === 'hit' || kind === 'repeat') sceneSounds.playTap(kind === 'repeat')
     pressMitten(event, kind)
-  }, [feedback, sceneSounds])
+  }, [feedback])
   const pressPainting = useCallback(event => {
     if (event.button !== 0 || event.isPrimary === false || handled.current.has(event)) return
     const bulb = garland.current?.bulbAt(event.clientX, event.clientY, event.pointerType === 'touch')
@@ -403,7 +401,8 @@ export default function App() {
   useEffect(() => {
     if (allFound && reward) sceneSounds.midnight.prepare()
   }, [allFound, reward, sceneSounds])
-  const playFanfare = useCallback(() => cardMusic.playReward(setFanfarePlaying), [cardMusic])
+  const playFanfare = useCallback(() => cardMusic.playReward(setPostcardPlaying), [cardMusic])
+  const playFlight = useCallback(elapsed => cardMusic.playFlight(setPostcardPlaying, elapsed), [cardMusic])
   useEffect(() => {
     if (!ready) return
     ready.showReward = () => setReward(true) // for testing from the console
@@ -556,6 +555,7 @@ export default function App() {
       {!playingPairs && <FoundFx ref={fx} sceneSounds={sceneSounds} />}
       <RewardCard open={reward} prepare={prepareReward} total={total} onClose={closeReward} unlocked={pairsWon}
         onCelebrate={rewardSeen ? null : playFanfare}
+        prepareFlight={cardMusic.prepareFlight} onFlight={musicMuted ? null : playFlight}
         sceneSounds={sceneSounds} entry={pairsEntry} onPairs={openPairs} onExitPairs={closePairs} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />
     </div>
