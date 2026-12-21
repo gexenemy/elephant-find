@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { trackCardTurn } from './cardTurn.js'
 import PairsGame from './PairsGame.jsx'
+import PostcardWriting from './PostcardWriting.jsx'
+import { bindPostcardDepth } from './postcardDepth.js'
 import hearth from './pairs-hearth.webp'
 import back from './pairs-back.webp'
 import cat from './pairs-cat.webp'
@@ -15,12 +17,18 @@ import './postcardFlight.css'
  * to the player and settles with a little bounce; when it lands a ring of golden sparkles bursts out of it,
  * then a gleam runs across the card. Soft snow and gold glitter keep falling over everything, the card
  * breathes with a warm glow and tilts after the mouse. Esc returns to the room.
- * Preview without finding the elephants: ?reward=1 (opens a moment after loading) or __finder.showReward().
+ * Preview after starting the game with ?reward=1 (flag) or ?reward=2 (flight).
  */
 const LAND = 1.25 // s after opening: the card has landed (sparkle burst)
 const elephantsCard = 'reward_card.jpg?v=d64ceb6d6591'
 const pairsCard = 'reward_pairs.jpg'
 const riderPrint = { backgroundImage: `url("${elephantsCard}")` }
+// Share one clock between the moving flag, the print underneath and the pen.
+const stepStart = 1680
+const stepDuration = 2900
+const stepStyle = {
+  '--step-start': stepStart + 'ms', '--step-duration': stepDuration + 'ms',
+}
 const ornaments = [
   { name: 'mushroom', src: new URL('./postcard-sprig.webp', import.meta.url).href },
   { name: 'bauble', src: new URL('./postcard-bauble.webp', import.meta.url).href },
@@ -37,6 +45,7 @@ const flight = {
   src: pairsCard,
   mask: new URL('./postcard-flight-mask-960.webp', import.meta.url).href,
   patch: new URL('./postcard-flight-sky-960.webp', import.meta.url).href,
+  cover: new URL('./postcard-flight-cover-480.webp?no-inline', import.meta.url).href,
 }
 
 const plural = (n, one, few, many) => {
@@ -182,13 +191,15 @@ function usePostcardArt(art, prepare, open, reduce) {
     layers.current = batch
     Promise.all([decodeArt(mask, true), decodeArt(patch), ...(art.extras ?? []).map(src => decodeArt(src))])
       .then(images => { batch.images = images }, () => { layers.current = null })
+    // Hover alone needs this tighter mask. It must never hold up the flight.
+    if (art.cover) decodeArt(art.cover, true).then(image => { batch.cover = image }, () => {})
   }, [print, reduce, open, requested, art])
 
   return { print, layers, retry: () => setPrint(null) }
 }
 
 export default function RewardCard({ open, prepare, total, onClose, sceneSounds, entry, onPairs, onExitPairs,
-  unlocked, onCelebrate, prepareFlight, onFlight }) {
+  unlocked, onCelebrate, prepareFlight, onFlight, onShown, onMeet }) {
   // Keep the room paused across transitions, with only one dialog mounted.
   const [saved, setSaved] = useState(null)
   const exitPairs = useCallback((round, destination) => {
@@ -199,10 +210,12 @@ export default function RewardCard({ open, prepare, total, onClose, sceneSounds,
 
   const reduce = useSyncExternalStore(subscribeMotion, reducedMotion)
   const art = usePostcardArt(branches, prepare, open, reduce)
-  const pairsArt = usePostcardArt(flight, !!entry, open && unlocked, reduce)
+  // A direct preview skips the matching game, which normally warms the flight.
+  const preparePairs = !!entry || (prepare && unlocked)
+  const pairsArt = usePostcardArt(flight, preparePairs, open && unlocked, reduce)
   useEffect(() => {
-    if (open && (entry || unlocked) && !reduce && onFlight) prepareFlight()
-  }, [open, entry, unlocked, reduce, onFlight, prepareFlight])
+    if ((preparePairs || (open && unlocked)) && !reduce && onFlight) prepareFlight()
+  }, [open, preparePairs, unlocked, reduce, onFlight, prepareFlight])
   const showing = open && !entry && !!(unlocked && !saved ? pairsArt.print : art.print)
   useEffect(() => {
     if (showing) return onCelebrate?.()
@@ -228,34 +241,61 @@ export default function RewardCard({ open, prepare, total, onClose, sceneSounds,
   }
 
   return <Greeting total={total} onClose={onClose} saved={saved} unlocked={unlocked} onPairs={onPairs}
+    onShown={onShown} onMeet={onMeet} bells={sceneSounds.bells}
     bell={sceneSounds.postcardBell} firstArt={art} pairsArt={pairsArt} reduce={reduce} onFlight={onFlight} />
 }
 
-function usePostcardPlayback(card, layers) {
-  const [playing, setPlaying] = useState(false)
+function PostcardPlayback({ card, art, second, bell, onFlight }) {
+  const [phase, setPhase] = useState('turning')
+  const { layers } = art
+  // The town must be empty from the first glimpse of the face. If the
+  // cutouts arrive late, keep the printed riders in place for this opening.
+  const [canFly] = useState(() => second && !!layers.current?.images &&
+    (CSS.supports('mask-image', 'url("")') || CSS.supports('-webkit-mask-image', 'url("")')))
   useEffect(() => {
     let active = true
     const turn = card.current.getAnimations().find(a => a.animationName === 'reward-fly')
-    // Sample once at landing. Late layers can animate the next opening, never
-    // interrupt reading the static card with a delayed swing and chime.
+    // The first print can still pick up its cutouts during the turn.
     Promise.resolve(turn?.finished).then(() => {
-      if (active && layers.current?.images) setPlaying(true)
-    }, () => {}) // The entrance was cancelled by closing the card or reducing motion.
+      if (active) setPhase((second ? canFly : layers.current?.images) ? 'playing' : 'writing')
+    }, () => { if (active) setPhase('done') })
     return () => { active = false }
-  }, [card, layers])
-  return [playing, setPlaying]
+  }, [card, layers, second, canFly])
+  if (phase === 'done') return null
+  const playing = phase === 'playing'
+  function finishFlight() {
+    setPhase(layers.current?.cover ? 'settled' : 'done')
+  }
+  return <>
+    <PostcardWriting second={second} writing={phase !== 'turning'}
+      delay={!second && playing ? stepStart : 0} duration={second ? lastLanding : stepDuration}
+      heartPrint={riderPrint} />
+    {canFly && <PostcardFlight art={art} phase={phase} onFlight={onFlight} onFinish={finishFlight} />}
+    {!second && playing && <PostcardMoment bell={bell} layers={layers} />}
+  </>
 }
 
-function PostcardMoment({ card, bell, layers }) {
-  const [playing, setPlaying] = usePostcardPlayback(card, layers)
+function usePostcardDepth(settled) {
+  const layer = useRef(null)
   useEffect(() => {
-    if (!playing) return
+    const el = layer.current
+    if (settled) return bindPostcardDepth(el.closest('.reward-stage'), el)
+  }, [settled])
+  return layer
+}
+
+function PostcardMoment({ bell, layers, returning = false }) {
+  const [settled, setSettled] = useState(returning)
+  const moment = usePostcardDepth(settled)
+
+  useEffect(() => {
+    if (settled) return
     document.addEventListener('visibilitychange', bell.stop)
     return () => {
       document.removeEventListener('visibilitychange', bell.stop)
       bell.stop()
     }
-  }, [playing, bell])
+  }, [bell, settled])
 
   function onSwing(event) {
     if (document.hidden || event.animationName !== 'postcard-sway') return
@@ -265,10 +305,9 @@ function PostcardMoment({ card, bell, layers }) {
     bell.play(duration / 1000, (swing.currentTime - delay) / 1000)
   }
 
-  if (!playing) return null
   const { mask, patch } = layers.current
   return (
-    <div className="postcard-moment" aria-hidden="true">
+    <div ref={moment} className="postcard-moment" style={stepStyle} aria-hidden="true">
       {ornaments.map(({ name, src }) => (
         <div key={name} className={`postcard-branch postcard-${name}`} style={{ '--cutout': `url("${src}")` }}>
           <div className="postcard-toy" />
@@ -276,8 +315,8 @@ function PostcardMoment({ card, bell, layers }) {
       ))}
       <div className="postcard-fir" style={{ backgroundImage: `url("${patch}")` }}>
         <div className="postcard-riders" style={{ '--silhouette': `url("${mask}")` }}>
-          <div className="postcard-grip">
-            <div className="postcard-flag" style={riderPrint} />
+          <div className="postcard-flag" style={riderPrint}>
+            {!settled && <PostcardWriting writing delay={stepStart} duration={stepDuration} heartPrint={riderPrint} />}
           </div>
           <div className="postcard-trim postcard-pompom" style={riderPrint} />
           <div className="postcard-trim postcard-fringe-a" style={riderPrint} />
@@ -286,29 +325,39 @@ function PostcardMoment({ card, bell, layers }) {
           <div className="postcard-figures" style={riderPrint} />
         </div>
       </div>
-      <i className="postcard-bulb" />
-      <i className="postcard-bulb" />
-      <i className="postcard-bulb" onAnimationEnd={() => setPlaying(false)} />
+      {!settled && <>
+        {Array.from({ length: 6 }, (_, index) => <i className="postcard-bulb" key={index} />)}
+        <span className="postcard-finial" onAnimationEnd={() => setSettled(true)} />
+      </>}
     </div>
   )
 }
 
-// One piece of the original print for each gift and striped sweet. Positions
-// and dimensions are in the 1920 × 1280 illustration, independent of DPR.
+// Each piece leaves the mouth of the sack at a pose of flight-bound
+// (40% through 85%, one pose every 180 ms). Coordinates in the 1920×1280 print.
 const trail = [
-  // x, y, width, height, delay, spin
-  [644, 400, 60, 80, .93, -23],
-  [608, 524, 128, 128, 1.14, 14],
-  [660, 652, 120, 136, 1.36, -12],
-  [436, 592, 104, 96, 1.59, 17],
-  [480, 716, 88, 44, 1.82, -24],
+  // crop x/y/w/h, sack x/y, rise, spin, travel (ms), horizontal easing, parallax (print pixels)
+  [244, 900, 128, 120, 445, 501, 95, -49, 1170, 0.55, 18],
+  [384, 920, 72, 92, 523, 449, 80, 68, 1230, 0.72, 10],
+  [332, 748, 108, 120, 596, 417, 140, 34, 1170, 0.55, 22],
+  [512, 836, 144, 128, 662, 396, 50, -53, 1190, 1.1, 32],
+  [436, 576, 104, 120, 720, 380, 170, 56, 1410, 0.49, 14],
+  [480, 716, 88, 44, 771, 364, 95, -72, 1110, 0.38, 21],
+  [660, 652, 120, 136, 816, 348, 50, 41, 1170, 1.1, 31],
+  [608, 524, 128, 128, 854, 328, 155, -40, 930, 0.51, 25],
+  [644, 400, 60, 80, 886, 310, 170, 65, 930, 0.38, 18],
+  [728, 264, 96, 108, 911, 296, 80, -38, 750, 0.55, 28],
 ]
 
-function PostcardFlight({ card, art, onFlight }) {
-  const [playing, setPlaying] = usePostcardPlayback(card, art.layers)
+const parcelStart = index => 1440 + index * 180
+const lastLanding = Math.max(...trail.map((parcel, i) => parcelStart(i) + parcel[8]))
+
+function PostcardFlight({ art, phase, onFlight, onFinish }) {
+  const settled = phase === 'settled'
+  const layer = usePostcardDepth(settled)
   const stopMusic = useRef(null)
   useLayoutEffect(() => {
-    if (!playing || !onFlight) return
+    if (!onFlight || settled) return
     function stop() {
       stopMusic.current?.()
       stopMusic.current = null
@@ -318,7 +367,7 @@ function PostcardFlight({ card, art, onFlight }) {
       document.removeEventListener('visibilitychange', stop)
       stop()
     }
-  }, [playing, onFlight])
+  }, [onFlight, settled])
 
   function startMusic(event) {
     if (!onFlight || document.hidden || event.animationName !== 'flight-paper') return
@@ -326,24 +375,36 @@ function PostcardFlight({ card, art, onFlight }) {
     if (paper?.playState === 'running') stopMusic.current = onFlight(paper.currentTime / 1000)
   }
 
-  if (!playing) return null
+  // The pen stops with the parcels. Let the sky dissolve and the music
+  // finish on their own timeline before handing control to parallax.
+  function finishPaper(event) {
+    if (event.animationName === 'flight-paper') onFinish()
+  }
+
   const { mask, patch } = art.layers.current
+  if (phase === 'turning') return <div className="postcard-flight" aria-hidden="true" style={{ backgroundImage: `url("${patch}")` }} />
   // CSS resolves a relative url() in a variable against the built stylesheet
   // in assets/. Use the absolute URL of the already decoded print.
   return (
-    <div className="postcard-flight" aria-hidden="true" onAnimationStart={startMusic}
-      style={{ '--print': `url("${art.print.src}")`, '--silhouette': `url("${mask}")`, backgroundImage: `url("${patch}")` }}
-      onAnimationEnd={event => { if (event.target === event.currentTarget) setPlaying(false) }}>
+    <div ref={layer} className={settled ? 'postcard-flight settled' : 'postcard-flight flying'}
+      aria-hidden="true"
+      style={{ '--print': `url("${art.print.src}")`, '--silhouette': `url("${mask}")`,
+        '--sky': `url("${patch}")`, '--cover': `url("${flight.cover}")` }}>
+      {!settled && <div className="flight-sky" onAnimationStart={startMusic} onAnimationEnd={finishPaper} />}
+      {trail.map(([x, y, w, h, sx, sy, rise, spin, ms, drift, depth], i) => (
+        <div key={x} className="flight-cut flight-parcel" style={{
+          '--x': x, '--y': y, '--w': w, '--h': h,
+          '--from-x': (sx - x - w / 2) * 100 / w + '%',
+          '--from-y': (sy - y - h / 2) * 100 / h + '%',
+          '--rise': rise * 100 / h + '%', '--spin': spin + 'deg', '--drift': drift,
+          '--delay': parcelStart(i) + 'ms', '--duration': ms + 'ms', '--depth': depth,
+        }} />
+      ))}
       <div className="flight-team">
         <div className="flight-cut flight-pompom" />
         <div className="flight-cut flight-bell" />
         <div className="flight-cut flight-body" />
       </div>
-      {trail.map(([x, y, w, h, delay, spin]) => (
-        <div key={x} className="flight-cut flight-parcel" style={{
-          '--x': x, '--y': y, '--w': w, '--h': h, '--delay': delay + 's', '--spin': spin + 'deg',
-        }} />
-      ))}
       <i className="flight-moon" />
       <i className="flight-star" />
       <i className="flight-clock" />
@@ -351,7 +412,8 @@ function PostcardFlight({ card, art, onFlight }) {
   )
 }
 
-function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pairsArt, reduce, onFlight }) {
+function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pairsArt, reduce, onFlight,
+  onShown, onMeet, bells }) {
   const card = useRef(null)
   const tilt = useRef(null)
   const playButton = useRef(null)
@@ -360,6 +422,51 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
   const resume = saved && (saved.moves > 0 || saved.open.length > 0)
   const art = second ? pairsArt : firstArt
   const waiting = !art.print
+  const tower = useRef(null)
+  const [lit, setLit] = useState(false)
+  const [offer, setOffer] = useState(false)
+  const invite = second && !!onMeet && offer
+  useEffect(() => {
+    if (waiting) return
+    // Count a visible face, not a pending image, preview shortcut or a win on the board.
+    let active = true
+    const turn = card.current.getAnimations().find(a => a.animationName === 'reward-fly')
+    Promise.resolve(turn?.finished).then(() => {
+      if (active) onShown(second)
+    }, () => {})
+    return () => { active = false }
+  }, [waiting, second, onShown, reduce])
+
+  const readyForWish = second && !waiting && !!onMeet
+  useEffect(() => {
+    if (!readyForWish) return
+    let active = true
+    let light, title
+    const flight = card.current.querySelector('.flight-sky')?.getAnimations()
+      .find(a => a.animationName === 'flight-paper')
+    function illuminate() {
+      if (!active) return
+      setLit(true)
+      if (!document.hidden) bells.answer([14, 21, 26], {}, .16)
+      title = setTimeout(() => setOffer(true), 1450)
+    }
+    if (flight) flight.finished.then(illuminate, () => {})
+    else light = setTimeout(illuminate, reduce ? 2000 : 6000)
+    return () => {
+      active = false
+      clearTimeout(light)
+      clearTimeout(title)
+      setLit(false)
+      setOffer(false)
+      bells.stop()
+    }
+  }, [readyForWish, reduce, bells])
+
+  const leave = useCallback(() => {
+    if (!second || !onMeet || !tower.current) return onClose()
+    const rect = tower.current.getBoundingClientRect()
+    onMeet({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+  }, [second, onMeet, onClose])
   const title = second ? 'Все пары найдены!' : `Ура! Все ${total} ${plural(total, 'слон найден', 'слона найдены', 'слонов найдены')}!`
   const switchCard = unlocked && <button onClick={() => setSecond(!second)}>
     {second ? 'Первая открытка' : 'Вторая открытка'}
@@ -374,10 +481,10 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
   }, [returning, reduce, waiting])
 
   useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && !e.repeat) onClose() }
+    const key = (e) => { if (e.key === 'Escape' && !e.repeat) leave() }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [onClose])
+  }, [leave])
 
   // The room is already paused. Keep Escape and both exits available even
   // if the connection drops before the illustration arrives.
@@ -417,8 +524,8 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
     <div className={returning ? 'reward reward-return' : 'reward'} role="dialog" aria-modal="true"
       aria-label="Новогодняя открытка" onPointerDown={(e) => e.stopPropagation()}>
       {!reduce && <RewardEffects returning={returning} />}
-      <div className="reward-title">
-        <span>{title}</span>
+      <div className="reward-title" aria-live="polite">
+        {invite ? <span className="wish-title">Кажется, пора загадывать желание…</span> : <span>{title}</span>}
       </div>
       <div className="reward-stage" onMouseMove={onMove} onMouseLeave={onLeave}>
         <div className="reward-tilt" ref={tilt}>
@@ -427,8 +534,11 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
               <img src={second ? pairsCard : elephantsCard} draggable={false}
                 alt={second ? 'С Новым годом! Слон верхом на горном козле летит над зимним городом' :
                   'С Новым годом! Среди еловых ветвей слон верхом на горном козле держит жёлтый флаг'} />
-              {!second && !reduce && !returning && <PostcardMoment card={card} bell={bell} layers={art.layers} />}
-              {second && !reduce && <PostcardFlight card={card} art={art} onFlight={onFlight} />}
+              {!reduce && (!returning || second) &&
+                <PostcardPlayback key={second} card={card} art={art} second={second} bell={bell} onFlight={onFlight} />}
+              {!reduce && returning && !second && art.layers.current?.images &&
+                <PostcardMoment returning bell={bell} layers={art.layers} />}
+              {readyForWish && <i ref={tower} className={lit ? 'wish-tower lit' : 'wish-tower'} aria-hidden="true" />}
               <div className="reward-shine" />
               <div className="reward-gleam" />
             </div>
@@ -452,10 +562,12 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
           playButton.current.focus({ preventScroll: true })
         }
       }}>
-        <button onClick={onClose}>В комнату</button>
+        <button onClick={leave} className={invite ? 'primary wish-button' : undefined}>
+          {invite ? 'Встретить Новый год' : 'В комнату'}
+        </button>
         {!second && <button onClick={() => window.location.reload()}>Искать заново</button>}
         {switchCard}
-        <button className="primary reward-pairs" ref={playButton} autoFocus={returning} onClick={onPairs}>
+        <button className={invite ? 'reward-pairs' : 'primary reward-pairs'} ref={playButton} autoFocus={returning} onClick={onPairs}>
           <svg width="23" height="21" viewBox="0 0 26 24" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
             <path d="M8 20 2 6l9-4 1 3" />

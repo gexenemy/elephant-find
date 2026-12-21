@@ -1,19 +1,49 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMidnight, midnightTurns, lightHours, FIRST, STEP, DURATION, SALVOS } from '../src/midnight.js'
+import { canMeetMidnight, createMidnight, midnightTurns, lightHours, FIRST, STEP, DURATION, SALVOS } from '../src/midnight.js'
 import { drawMidnightSky } from '../src/midnightSky.js'
 import { createMidnightBells } from '../src/midnightBells.js'
 
-function room() {
+function room(onFinale) {
   const events = []
   const clock = createMidnight(
     { play() { events.push('bells') }, stop() { events.push('quiet') } },
     { fireworks(t) { events.push(['sky', t]) }, clearFireworks() { events.push('night') } },
     { update(t) { events.push(t) }, clear() { events.push('rest') } },
-    playing => events.push(playing),
+    playing => events.push(playing), onFinale,
   )
   return { clock, events }
 }
+
+test('the clock needs both wins and both visible postcards, not previews or just the last pair', () => {
+  const both = { first: true, second: true }
+  assert.equal(canMeetMidnight(false, true, both), false)
+  assert.equal(canMeetMidnight(true, false, both), false)
+  assert.equal(canMeetMidnight(true, true, { ...both, second: false }), false)
+  assert.equal(canMeetMidnight(true, true, { ...both, first: false }), false)
+  assert.equal(canMeetMidnight(true, true, both), true)
+})
+
+test('only the final strike shows the greeting, even after cancellation and replay', () => {
+  const phases = []
+  const { clock } = room(phase => phases.push(phase))
+  const last = FIRST + 11 * STEP
+  clock.update(0)
+  assert.deepEqual(phases, [])
+  clock.play(0)
+  clock.update(last - .01)
+  clock.cancel()
+  clock.update(DURATION)
+  assert.deepEqual(phases, ['playing', 'cancelled'])
+  clock.play(20)
+  clock.update(20 + last + .01)
+  clock.update(20 + last + .2)
+  clock.update(20 + DURATION)
+  assert.deepEqual(phases.slice(2), ['playing', 'greeting'])
+  clock.play(40)
+  clock.update(40 + DURATION)
+  assert.deepEqual(phases.slice(4), ['playing', 'greeting'])
+})
 
 test('one click runs the show once, even with repeated taps and a dropped frame', () => {
   const { clock, events } = room()

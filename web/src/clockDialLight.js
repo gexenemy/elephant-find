@@ -62,11 +62,17 @@ export function setupClockDialLight(scene) {
   let started = 0
   let reduced = false
 
-  function update(midnight = null, still = false) {
+  function update(midnight = null, still = false, highlighted = false) {
     if (midnight !== null) {
       started = null
       uniforms.dialLit.value = 1
       lightHours(marks, midnight, still)
+      return
+    }
+    if (highlighted) {
+      started = null
+      uniforms.dialLit.value = 1
+      marks.fill(.92)
       return
     }
     if (!uniforms.dialLit.value) return

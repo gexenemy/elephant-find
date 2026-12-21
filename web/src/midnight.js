@@ -5,6 +5,11 @@ export const SALVOS = [0, 2, 4, 6, 8, 10, 11]
 export const DURATION = 13
 const RETURN = 11.6
 
+// Neither the preview links nor leaving the last pair early count as viewing both prints.
+export function canMeetMidnight(allFound, pairsWon, seen) {
+  return allFound && pairsWon && seen.first && seen.second
+}
+
 function ease(x) {
   const u = Math.max(0, Math.min(1, x))
   return u * u * (3 - 2 * u)
@@ -32,36 +37,44 @@ export function lightHours(marks, t, reduced) {
 }
 
 // Keep the clock local to the room. No timers can fire behind the postcard.
-export function createMidnight(sound, sky, toys, onPlaying) {
+export function createMidnight(sound, sky, toys, onPlaying, onFinale) {
   let started = null
+  let greeted = false
   function play(now) {
     if (started !== null) return false
     started = now
+    greeted = false
     sound.play()
     sky.fireworks?.(now)
     onPlaying(true)
+    onFinale?.('playing')
     return true
   }
 
-  function cancel() {
+  function stop(interrupted) {
     if (started === null) return
     started = null
     sound.stop()
     sky.clearFireworks?.()
     toys.clear()
     onPlaying(false)
+    if (interrupted) onFinale?.('cancelled')
   }
 
   function update(now) {
     if (started === null) return null
     const t = Math.max(0, now - started)
+    if (!greeted && t >= FIRST + 11 * STEP) {
+      greeted = true
+      onFinale?.('greeting')
+    }
     if (t >= DURATION) {
-      cancel()
+      stop(false)
       return null
     }
     toys.update(t)
     return t
   }
 
-  return { play, cancel, update, get active() { return started !== null } }
+  return { play, cancel: () => stop(true), update, get active() { return started !== null } }
 }

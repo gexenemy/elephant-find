@@ -87,7 +87,7 @@ function pickRoomItem(hits, dialLight, globes) {
   return null
 }
 
-export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws, checkGlass, onFound, onReady, onPaintedPress, onContact, onSecret, inRoom, holdRoom, hoverEnabled, links, canVisit, aurora, midnightUnlocked, paintedAt, echo, frame }) {
+export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws, checkGlass, onFound, onReady, onPaintedPress, onContact, onSecret, inRoom, holdRoom, hoverEnabled, links, canVisit, aurora, midnightUnlocked, inviteClock, onFinale, paintedAt, echo, frame }) {
   // the 4th argument reports download progress to the start screen (intro.jsx)
   const gltf = useLoader(SceneLoader, GLB_URL, undefined, reportProgress)
   // Animations exported from Blender (actions), e.g. "Salute" for the nutcracker; played when the target is found.
@@ -186,8 +186,18 @@ export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws
   useLayoutEffect(() => () => feeding?.dispose(), [feeding])
   const reactions = useMemo(() => links && createRoomInteractions(gltf.scene, mixer, links), [links, gltf, mixer])
   const toys = useMemo(() => createMidnightToys(gltf.scene, links, reactions), [gltf, links, reactions])
-  const midnight = useMemo(() => createMidnight(sceneSounds.midnight, aurora, toys, onTreePlaying),
-    [sceneSounds, aurora, toys, onTreePlaying])
+  const midnight = useMemo(() => createMidnight(sceneSounds.midnight, aurora, toys, onTreePlaying, onFinale),
+    [sceneSounds, aurora, toys, onTreePlaying, onFinale])
+  useEffect(() => {
+    if (!inviteClock || !dialLight) return
+    const timer = setTimeout(() => {
+      if (!document.hidden && !midnight.active) dialLight.play(sceneSounds)
+    }, links ? 760 : 0)
+    return () => {
+      clearTimeout(timer)
+      sceneSounds.stop(3, .06)
+    }
+  }, [inviteClock, dialLight, midnight, sceneSounds, links])
   useLayoutEffect(() => () => toys.dispose(), [toys])
   useLayoutEffect(() => {
     if (!canVisit) return
@@ -549,7 +559,7 @@ export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws
     webTech?.update(dt)
     shimmers.update(dt)
     clocks.update(midnightTime, !links)
-    dialLight?.update(midnightTime, !links)
+    dialLight?.update(midnightTime, !links, midnightUnlocked && canVisit && hover.current?.current === dialLight.root)
     // Candle flicker: a few incommensurate sines = soft, never-repeating breathing of the light and its halo.
     const t = state.clock.elapsedTime
     for (const g of globes) {

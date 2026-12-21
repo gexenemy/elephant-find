@@ -17,6 +17,8 @@ import TreeLights from './treeLights.jsx'
 import { createGarlandEcho } from './garlandEcho.js'
 import FireplaceFire, { fireEnabled } from './fireplaceFire.jsx'
 import RewardCard from './rewardCard.jsx'
+import { canMeetMidnight } from './midnight.js'
+import MidnightWish from './MidnightWish.jsx'
 import postcardButton from './postcard-button.webp'
 import pairsButton from './pairs-button.webp'
 import FoundFx from './foundFx.jsx'
@@ -41,7 +43,10 @@ const MUSIC_TRACKS = [
   'music/jingle-punks-deck-the-halls-instrumental.mp3',
 ]
 const MUSIC_VOLUME = 0.25
-const PREVIEW_REWARD = new URLSearchParams(window.location.search).get('reward') === '1'
+const rewardParam = new URLSearchParams(window.location.search).get('reward')
+const PREVIEW_FINALE = rewardParam === 'finale'
+const PREVIEW_PAIRS = rewardParam === '2' || PREVIEW_FINALE
+const PREVIEW_REWARD = rewardParam === '1' || PREVIEW_PAIRS
 
 // With post-processing the tone mapping runs as the last effect (after bloom), not in the renderer.
 const POST_TONE_MAPPINGS = {
@@ -101,6 +106,13 @@ export default function App() {
   const music = useRef(null)
   const [postcardPlaying, setPostcardPlaying] = useState(false)
   const [treePlaying, setTreePlaying] = useState(false)
+  const [finale, setFinale] = useState('idle')
+  const [seen, setSeen] = useState({ first: false, second: false })
+  const [tower, setTower] = useState(null)
+  const seePostcard = useCallback(second => {
+    const side = second ? 'second' : 'first'
+    setSeen(prev => prev[side] ? prev : { ...prev, [side]: true })
+  }, [])
   const [secrets, onSecret] = useReducer(recordSecret, [])
   const [echo] = useState(() => createGarlandEcho(sceneSounds.bells, setTreePlaying, Math.random, onSecret))
   const garland = useRef(null)
@@ -133,10 +145,11 @@ export default function App() {
   const [fox] = useState(createFoxJourney)
   const [openedAt, setOpenedAt] = useState(null)
   useEffect(() => { music.current.volume = MUSIC_VOLUME }, [])
+  const [inviting, setInviting] = useState(false)
   useEffect(() => {
     const audio = music.current
     const from = audio.volume
-    const to = postcardPlaying || treePlaying ? MUSIC_VOLUME * 0.18 : MUSIC_VOLUME
+    const to = postcardPlaying || treePlaying ? MUSIC_VOLUME * 0.18 : inviting ? MUSIC_VOLUME * 0.42 : MUSIC_VOLUME
     if (from === to) return
     const start = performance.now()
     const duration = postcardPlaying || treePlaying ? 240 : 650
@@ -148,7 +161,7 @@ export default function App() {
     }
     frame = requestAnimationFrame(fade)
     return () => cancelAnimationFrame(frame)
-  }, [postcardPlaying, treePlaying])
+  }, [postcardPlaying, treePlaying, inviting])
   const playMusic = useCallback(() => {
     const audio = music.current
     if (!audio || !audio.paused) return
@@ -222,7 +235,7 @@ export default function App() {
     setFound((f) => [...f, t.userData.target_id])
     if (at) setTimeout(() => fx.current?.burst(at.x, at.y, n, totalRef.current, at.box), 0)
   }, [cardMusic])
-  // reward: the greeting card once every elephant is found (rewardCard.jsx); ?reward=1 previews it
+  // Preview either postcard without crediting a win to the secret shelf.
   const [reward, setReward] = useState(false)
   const [pairsWon, setPairsWon] = useState(false)
   const [pairsEntry, setPairsEntry] = useState(null)
@@ -369,6 +382,31 @@ export default function App() {
   const total = ready?.targets.length ?? 1
   totalRef.current = total
   const allFound = !!ready && total > 0 && found.length >= total
+  // Preview only the clock sequence, without awarding either game or changing the shelf.
+  const midnightUnlocked = (PREVIEW_FINALE && seen.second) || canMeetMidnight(allFound, pairsWon, seen)
+  const inviteClock = canVisit && midnightUnlocked && finale === 'idle'
+  const meetNewYear = useCallback(point => {
+    setTower(point)
+    setFinale('idle')
+    closeReward()
+  }, [closeReward])
+  useEffect(() => {
+    if (!inviteClock) return
+    setInviting(true)
+    const timer = setTimeout(() => setFinale('quiet'), 6800)
+    return () => {
+      clearTimeout(timer)
+      setInviting(false)
+      setTower(null)
+    }
+  }, [inviteClock])
+  useEffect(() => {
+    if (finale !== 'greeting') return
+    const finish = () => setFinale('done')
+    if (!canVisit) return finish()
+    const timer = setTimeout(finish, 5400)
+    return () => clearTimeout(timer)
+  }, [canVisit, finale])
   // Give the postcard a few finds' head start, even if the last cards are dismissed quickly.
   const prepareReward = started && (PREVIEW_REWARD || (found.length > 0 && found.length >= total - 4))
   const canUnlock = acceptsKey(allFound, pairsWon, secrets)
@@ -396,10 +434,10 @@ export default function App() {
     sceneSounds.gold.open()
   }
   useEffect(() => {
-    if (prepareReward) cardMusic.prepareReward()
+    if (prepareReward && !PREVIEW_PAIRS) cardMusic.prepareReward()
   }, [prepareReward, cardMusic])
   useEffect(() => {
-    if (allFound && reward) sceneSounds.midnight.prepare()
+    if ((allFound || PREVIEW_FINALE) && reward) sceneSounds.midnight.prepare()
   }, [allFound, reward, sceneSounds])
   const playFanfare = useCallback(() => cardMusic.playReward(setPostcardPlaying), [cardMusic])
   const playFlight = useCallback(elapsed => cardMusic.playFlight(setPostcardPlaying, elapsed), [cardMusic])
@@ -475,7 +513,8 @@ export default function App() {
             <FinderScene sceneSounds={sceneSounds} onTreePlaying={setTreePlaying} onSecret={onSecret} catHeart={catHeart} paws={paws} checkGlass={checkGlass} onReady={onReady} onFound={onFound}
               onPaintedPress={pressPainting} onContact={feedback ? contact : undefined}
               inRoom={inRoom} holdRoom={holdRoom} hoverEnabled={hover} links={links} canVisit={canVisit} aurora={aurora}
-              midnightUnlocked={allFound && rewardSeen} paintedAt={paintedAt} echo={echo} frame={frame} />
+              midnightUnlocked={midnightUnlocked} inviteClock={inviteClock} onFinale={setFinale}
+              paintedAt={paintedAt} echo={echo} frame={frame} />
           </Suspense>
           {params.bloom && (
             <EffectComposer multisampling={4} ref={(c) => (window.__composer = c)}>
@@ -491,6 +530,8 @@ export default function App() {
           )}
         </Canvas>
         {ready && started && <CottagePicture sceneSounds={sceneSounds} frame={frame} links={links} />}
+        {canVisit && midnightUnlocked &&
+          <MidnightWish frame={frame} phase={finale} tower={tower} />}
         {!ready && <div className="loading">Загрузка сцены…</div>}
         {ready && (
           <div className="hud hud-plaque" title={`Найдено слонов: ${found.length} из ${total}`}>
@@ -553,8 +594,9 @@ export default function App() {
       )}
       {viewCard && <CardViewer key={viewCard.src} card={viewCard} onClose={() => setViewCard(null)} />}
       {!playingPairs && <FoundFx ref={fx} sceneSounds={sceneSounds} />}
-      <RewardCard open={reward} prepare={prepareReward} total={total} onClose={closeReward} unlocked={pairsWon}
-        onCelebrate={rewardSeen ? null : playFanfare}
+      <RewardCard open={reward} prepare={prepareReward} total={total} onClose={closeReward} unlocked={pairsWon || PREVIEW_PAIRS}
+        onShown={seePostcard} onMeet={midnightUnlocked && living ? meetNewYear : null}
+        onCelebrate={rewardSeen || PREVIEW_PAIRS ? null : playFanfare}
         prepareFlight={cardMusic.prepareFlight} onFlight={musicMuted ? null : playFlight}
         sceneSounds={sceneSounds} entry={pairsEntry} onPairs={openPairs} onExitPairs={closePairs} />
       <Intro ready={!!ready} onStart={() => setStarted(true)} />

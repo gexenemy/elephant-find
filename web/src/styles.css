@@ -125,7 +125,7 @@ html, body { overflow: hidden; }
 .reward-stage { position: relative; z-index: 1; perspective: 1400px; width: min(88vw, 960px, calc((100vh - 190px) * 1.5));
   aspect-ratio: 3 / 2; }
 .reward-tilt { width: 100%; height: 100%; transform-style: preserve-3d; --rx: 0deg; --ry: 0deg; --gx: 50%; --gy: 30%;
-  transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .25s ease-out; }
+  transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform var(--postcard-follow, 320ms) ease-out; }
 .reward-card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
   animation: reward-fly 1.55s cubic-bezier(.22,.72,.26,1) .25s both, reward-breathe 3.2s ease-in-out 1.9s infinite; }
 @keyframes reward-fly {

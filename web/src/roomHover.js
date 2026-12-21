@@ -154,6 +154,7 @@ export function trackHover(gl, camera, scene, paintedAt, pick, petting, checkGla
   document.addEventListener('visibilitychange', reset, options)
   return {
     update,
+    get current() { return current },
     dispose() {
       controller.abort()
       reset()

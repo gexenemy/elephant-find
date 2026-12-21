@@ -1,0 +1,83 @@
+/* Paint only the small inscription area. The cover is already present on
+   the first glimpse of the face during the turn. Leave the print alone
+   when CSS motion is unavailable. */
+.postcard-writing, .postcard-heart { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .postcard-writing, .postcard-heart {
+    display: block;
+    position: absolute;
+    pointer-events: none;
+  }
+  .postcard-writing.writing .postcard-paper-tone {
+    animation: postcard-uncover .18s ease-out both;
+  }
+  .postcard-writing mask path {
+    stroke-dasharray: 1 2;
+    animation: postcard-pen linear both;
+  }
+
+  /* The printed heart occupies (1398,316)–(1431,351). Hide it on both
+     copies of the flag, then stamp a 48 × 48 crop of the same JPEG. */
+  .postcard-heart {
+    left: calc(1390 / 1920 * 100%);
+    top: calc(310 / 1280 * 100%);
+    width: 2.5%;
+    height: 3.75%;
+    background: radial-gradient(circle closest-side, #f4d64e 90%, transparent);
+  }
+  .postcard-heart.writing {
+    animation: postcard-seal .8s linear var(--stamp) both;
+  }
+  .postcard-stamp {
+    position: absolute;
+    inset: 0;
+    background-size: 4000% calc(1280 / 48 * 100%);
+    background-position: calc(1390 / (1920 - 48) * 100%) calc(310 / (1280 - 48) * 100%);
+    clip-path: circle(46%);
+    transform: scale(0);
+  }
+  .writing .postcard-stamp {
+    animation: postcard-press .68s ease-in-out var(--stamp) both;
+  }
+  .postcard-heart.writing::before, .postcard-heart.writing::after {
+    content: "";
+    position: absolute;
+    top: 24%;
+    left: -20%;
+    width: 36%;
+    height: 43%;
+    background: #fffce1;
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+    --reach: -105%;
+    animation: postcard-twinkle .46s ease-out calc(var(--stamp) + .11s) both;
+  }
+  .postcard-heart.writing::after {
+    top: 38%;
+    left: 87%;
+    --reach: 105%;
+    animation-delay: calc(var(--stamp) + .18s);
+  }
+}
+@keyframes postcard-press {
+  0% { transform: rotate(-17deg) scale(0); }
+  28% { transform: rotate(7deg) scale(1.48); }
+  51% { transform: rotate(-3deg) scale(.91, .84); }
+  73% { transform: rotate(2deg) scale(1.07); }
+  100% { transform: none; }
+}
+@keyframes postcard-twinkle {
+  0% { transform: scale(0); }
+  40% { transform: translateX(calc(.6 * var(--reach))) scale(1.18); }
+  100% { transform: translateX(var(--reach)) rotate(38deg) scale(0); }
+}
+@keyframes postcard-seal {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes postcard-pen {
+  from { stroke-dashoffset: 1.01; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes postcard-uncover {
+  to { opacity: 0; }
+}

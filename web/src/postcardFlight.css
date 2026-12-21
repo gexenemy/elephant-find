@@ -1,5 +1,5 @@
-/* The sky patch only covers the flying silhouettes. The original JPEG
-   remains visible around them, including both inscriptions and the town. */
+/* Clear the entire trail during the turn and flight. After landing, fade
+   only this extra sky, leaving the cutouts and their clean backdrop in place. */
 .postcard-flight { display: none; }
 @supports (mask-image: url("")) or (-webkit-mask-image: url("")) {
   @media (prefers-reduced-motion: no-preference) {
@@ -13,11 +13,16 @@
 }
 .postcard-flight {
   background-size: 100% 100%;
-  animation: flight-paper 6s ease both;
+}
+.flight-sky {
+  position: absolute;
+  inset: 0;
+  background: var(--sky) center / 100% 100% no-repeat;
+  animation: flight-paper 6s linear both;
 }
 @keyframes flight-paper {
-  0%, 96%, 100% { opacity: 0; }
-  8%, 86% { opacity: 1; }
+  0%, 64% { opacity: 1; }
+  70%, 100% { opacity: 0; }
 }
 
 /* Crop both the print and the mask in the same source coordinates. */
@@ -34,8 +39,9 @@
   mask: var(--silhouette) var(--region) / var(--sheet) no-repeat;
 }
 .flight-team {
-  transform-origin: 60% 35%;
-  animation: flight-bound 4s steps(3, end) .6s both;
+  /* The sack opening (924, 325) is the common origin for motion and throws. */
+  transform-origin: 48.125% 25.390625%;
+  animation: flight-bound 3.6s linear both;
 }
 .flight-body {
   --x: 748;
@@ -45,7 +51,7 @@
   /* Cut just below the bell ring and across the end of the red cap.
      The lower left corner belongs to the green present. */
   clip-path: polygon(0 0, 100% 0, 100% 57.5%, 82.25% 57.5%, 82.25% 65%,
-    100% 65%, 100% 100%, 8.5% 100%, 8.5% 74%, 0 74%, 0 27%,
+    100% 65%, 100% 100%, 8.5% 100%, 8.5% 74%, 0 74%, 0 42.5%, 10% 42.5%, 10% 27%,
     24% 27%, 26.125% 20.8333%, 27.75% 12%, 0 12%);
 }
 .flight-pompom {
@@ -56,7 +62,7 @@
   --arc: -10deg;
   clip-path: polygon(0 0, 100% 0, 100% 36%, 90% 58%, 74% 100%, 0 100%);
   transform-origin: 88% 57%;
-  animation: postcard-sway 3.65s steps(2, end) .77s both;
+  animation: postcard-sway 3.15s steps(2, end) .54s both;
 }
 .flight-bell {
   --x: 1406;
@@ -65,47 +71,61 @@
   --h: 58;
   --swing: 5.2deg;
   transform-origin: 48% 5%;
-  animation: postcard-swing 3.7s steps(1, end) .89s both;
+  animation: postcard-swing 3.15s steps(1, end) .62s both;
 }
 
-/* Two bounds, the second smaller. Keep the rear hooves above WEB TECH. */
+/* Rise from below the left edge, lean into the climb and ease into the
+   printed pose. Smooth interpolation keeps long stretches of sky continuous. */
 @keyframes flight-bound {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  5%  { transform: translate(.09%, -.14%) rotate(-.21deg); }
-  10% { transform: translate(.41%, -.86%) rotate(-1.04deg); }
-  15% { transform: translate(.94%, -2.04%) rotate(-1.93deg); }
-  20% { transform: translate(1.58%, -3.2%) rotate(-2.32deg); }
-  25% { transform: translate(2.12%, -3.87%) rotate(-2.05deg); }
-  30% { transform: translate(2.47%, -3.84%) rotate(-1.26deg); }
-  35% { transform: translate(2.59%, -3.13%) rotate(-.14deg); }
-  40% { transform: translate(2.46%, -2.08%) rotate(.73deg); }
-  45% { transform: translate(2.14%, -1.18%) rotate(1.03deg); }
-  50% { transform: translate(1.79%, -.87%) rotate(.56deg); }
-  55% { transform: translate(1.59%, -1.19%) rotate(-.32deg); }
-  60% { transform: translate(1.55%, -1.91%) rotate(-1.06deg); }
-  65% { transform: translate(1.5%, -2.44%) rotate(-1.19deg); }
-  70% { transform: translate(1.35%, -2.49%) rotate(-.7deg); }
-  75% { transform: translate(1.06%, -2.06%) rotate(-.03deg); }
-  80% { transform: translate(.67%, -1.37%) rotate(.43deg); }
-  85% { transform: translate(.34%, -.68%) rotate(.52deg); }
-  90% { transform: translate(.13%, -.24%) rotate(.32deg); }
-  95% { transform: translate(.03%, -.05%) rotate(.08deg); }
+  0% { transform: translate(-72.0833%, 78.5156%) rotate(-9deg) scale(0.64); }
+  5% { transform: translate(-65.3125%, 69.7656%) rotate(-9deg) scale(0.66); }
+  10% { transform: translate(-58.3854%, 60.625%) rotate(-8.8deg) scale(0.68); }
+  15% { transform: translate(-51.6667%, 51.1719%) rotate(-8.2deg) scale(0.7); }
+  20% { transform: translate(-45.4688%, 42.1094%) rotate(-7.4deg) scale(0.72); }
+  25% { transform: translate(-39.5313%, 33.4375%) rotate(-6.5deg) scale(0.75); }
+  30% { transform: translate(-34.1667%, 25.7031%) rotate(-5.7deg) scale(0.78); }
+  35% { transform: translate(-29.3229%, 19.0625%) rotate(-4.8deg) scale(0.81); }
+  40% { transform: translate(-24.9479%, 13.75%) rotate(-4deg) scale(0.84); }
+  45% { transform: translate(-20.8854%, 9.6875%) rotate(-3deg) scale(0.866); }
+  50% { transform: translate(-17.0833%, 7.1875%) rotate(-1.9deg) scale(0.89); }
+  55% { transform: translate(-13.6458%, 5.5469%) rotate(-0.9deg) scale(0.912); }
+  60% { transform: translate(-10.625%, 4.2969%) rotate(-0.3deg) scale(0.932); }
+  65% { transform: translate(-7.9688%, 3.0469%) rotate(-0.5deg) scale(0.95); }
+  70% { transform: translate(-5.625%, 1.7969%) rotate(-1.3deg) scale(0.966); }
+  75% { transform: translate(-3.6458%, 0.2344%) rotate(-2.1deg) scale(0.98); }
+  80% { transform: translate(-1.9792%, -1.1719%) rotate(-2.6deg) scale(0.995); }
+  85% { transform: translate(-0.6771%, -2.2656%) rotate(-2.1deg) scale(1.005); }
+  90% { transform: translate(0.1042%, -2.6563%) rotate(-0.9deg) scale(1.01); }
+  95% { transform: translate(0.2604%, -1.1719%) rotate(0.52deg) scale(1.005); }
+  100% { transform: translate(0%, 0%) rotate(0deg) scale(1); }
 }
 
+/* Carry each gift behind the bag, then let it rise and fall independently.
+   The horizontal drift slows down as the parcel tumbles toward its own spot. */
 .flight-parcel {
-  animation: flight-trail 3s steps(4, end) var(--delay) both;
+  animation: flight-drift var(--duration) cubic-bezier(.15,var(--drift),.42,1) var(--delay) both,
+             flight-toss var(--duration) linear var(--delay) both;
 }
-@keyframes flight-trail {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  10% { transform: translate(3%, -6%) rotate(calc(var(--spin) * .28)); }
-  20% { transform: translate(10%, -19%) rotate(calc(var(--spin) * .8)); }
-  30% { transform: translate(16%, -25%) rotate(var(--spin)); }
-  40% { transform: translate(17%, -20%) rotate(calc(var(--spin) * .66)); }
-  50% { transform: translate(13%, -10%) rotate(calc(var(--spin) * .05)); }
-  60% { transform: translate(6%, -4%) rotate(calc(var(--spin) * -.39)); }
-  70% { transform: translate(1%, -5%) rotate(calc(var(--spin) * -.43)); }
-  80% { transform: translate(-1%, -6%) rotate(calc(var(--spin) * -.2)); }
-  90% { transform: translate(-.5%, -2%) rotate(calc(var(--spin) * -.04)); }
+@keyframes flight-drift {
+  from { translate: var(--from-x) 0; }
+  to { translate: 0 0; }
+}
+@keyframes flight-toss {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--from-y)) rotate(calc(var(--spin) * -.5)) scale(.48);
+    animation-timing-function: ease-out;
+  }
+  8% { opacity: 1; }
+  24% {
+    transform: translateY(calc(var(--from-y) - var(--rise))) rotate(var(--spin)) scale(.92);
+    animation-timing-function: cubic-bezier(.38,0,.7,.74);
+  }
+  93% {
+    transform: translateY(3%) rotate(calc(var(--spin) * -.08)) scale(1.015);
+    animation-timing-function: ease-out;
+  }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
 }
 
 /* A soft response from the moon, the tree and the clock tower. */
@@ -138,4 +158,36 @@
 @keyframes flight-light {
   0%, 100% { opacity: 0; }
   44% { opacity: 1; }
+}
+
+/* Keep the baked shadows covered whether the pointer is over the card or not. */
+.postcard-flight.flying::before,
+.postcard-flight.settled::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--sky) center / 100% 100% no-repeat;
+  -webkit-mask: var(--cover) center / 100% 100% no-repeat;
+  mask: var(--cover) center / 100% 100% no-repeat;
+}
+.postcard-flight.settled * { animation: none; }
+.postcard-flight.settled i { display: none; }
+
+/* Pivot at the rear hoof to keep it clear of the Web Tech lettering. */
+.settled .flight-team {
+  transform-origin: 46.5% 61%;
+  transform: translate(calc(1.95% * var(--look-x, 0)), calc(.53% * var(--look-y, 0)))
+    rotate(calc(1deg * var(--look-y, 0)));
+}
+.settled .flight-bell {
+  transform: rotate(calc(-9deg * var(--look-x, 0)));
+}
+.settled .flight-pompom {
+  transform: rotate(calc(6deg * var(--look-x, 0)));
+}
+.settled .flight-parcel {
+  /* Travel is relative to the print, not the size of the cropped parcel. */
+  transform: translate(calc(100% * var(--depth) / var(--w) * var(--look-x, 0)),
+    calc(53% * var(--depth) / var(--h) * var(--look-y, 0)))
+    rotate(calc(var(--spin) * .055 * var(--look-x, 0)));
 }
