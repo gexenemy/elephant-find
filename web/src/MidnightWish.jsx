@@ -8,7 +8,7 @@ const clockY = 214 / 720
 export default function MidnightWish({ frame, phase, tower }) {
   if (phase === 'greeting') {
     return <div className="wish-greeting" role="status">
-      <strong>С Новым годом!</strong>
+      <div className="wish-glow"><strong>С Новым годом!</strong></div>
       <span>Пусть все твои желания исполнятся!</span>
     </div>
   }

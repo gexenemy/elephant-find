@@ -185,6 +185,7 @@ html, body { overflow: hidden; }
   .reward-actions .reward-pairs { flex-basis: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .reward-tilt { transform: none; transition: none; }
   .reward-card { animation: reward-dim .6s ease-out both; }
   .reward-gleam { animation: none; display: none; }
 }

@@ -46,7 +46,9 @@
     left: -20%;
     width: 36%;
     height: 43%;
-    background: #fffce1;
+    /* Keep the same ivory fill but avoid Chromium's first solid-color
+       render pass when the sparks scale up over the masked flag. */
+    background: linear-gradient(#fffce1, #fffce1);
     clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
     --reach: -105%;
     animation: postcard-twinkle .46s ease-out calc(var(--stamp) + .11s) both;

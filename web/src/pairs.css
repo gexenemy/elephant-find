@@ -11,7 +11,9 @@
   background: center / 100% 100% no-repeat url('./pairs-hearth.webp');
   animation: hearth-in .38s ease-out both;
 }
-@keyframes hearth-in { from { opacity: .35; transform: scale(1.035); } }
+/* Keep the same fade and framing when the opening zoom would land between pixels. */
+.pairs-hearth.fade-only { --entry-transform: none; }
+@keyframes hearth-in { from { opacity: .35; transform: var(--entry-transform, scale(1.025)); } }
 .pairs-table { position: relative; width: var(--pairs-width); container-type: inline-size; }
 .pairs-heading {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 2.5cqw;
@@ -47,6 +49,8 @@
 .pairs-grid { display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(4, 1fr); gap: 1.8% 2%; aspect-ratio: 20 / 17; }
 .pairs .pairs-tile {
   position: relative; min-width: 0; min-height: 0; perspective: 60cqw; background: none;
+  /* Keep the rotating faces in 3D when the shorter zoom ends mid-flip. */
+  transform-style: preserve-3d;
   border-radius: 12% / 9%; transition: transform .16s ease-out;
   animation: pairs-deal .32s cubic-bezier(.15,.72,.24,1) calc(var(--i) * 16ms) backwards;
 }
@@ -69,10 +73,9 @@
 .pairs-tile:is(.is-open,.is-matched) .pairs-flip { transform: rotateY(-180deg); }
 .pairs-front, .pairs-back { backface-visibility: hidden; }
 .pairs-back {
-  background: url('./pairs-back.webp') center / 100% 100% no-repeat;
-  /* A constant clip inside the transparent corners keeps the snowflake sharp in
-     Chromium without rebuilding a different rounded mask at each window size. */
-  border-radius: 1px;
+  /* The corners are already transparent. A clear second layer keeps Chromium's
+     sharp background sampling without a rounded clip during the deal. */
+  background: linear-gradient(transparent, transparent), url('./pairs-back.webp') center / 100% 100% no-repeat;
 }
 .pairs-front { transform: rotateY(180deg); }
 /* Distinguish the current turn without tinting the illustrations. */

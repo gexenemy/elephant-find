@@ -124,15 +124,20 @@
   animation: wish-focus 5.3s ease both;
 }
 .wish-greeting strong, .wish-greeting span { display: block; }
-.wish-greeting strong {
+/* Apply the glow to the shaded letters. Chaining both filters on the title
+   stalls the first frame of the greeting in Chromium on some GPUs. */
+.wish-glow {
   grid-row: 2;
+  filter: drop-shadow(0 0 12px #cd6505);
+}
+.wish-greeting strong {
   font-size: 56px;
   line-height: 1.2;
   background: linear-gradient(#fffcea 10%, #ffe497 48%, #ffbc4c 88%);
   background-clip: text;
   color: transparent;
   text-shadow: none;
-  filter: drop-shadow(0 2px 3px #381100) drop-shadow(0 0 12px #cd6505);
+  filter: drop-shadow(0 2px 3px #381100);
 }
 /* Center the greeting itself, independently of the wish below it. */
 .wish-greeting span {

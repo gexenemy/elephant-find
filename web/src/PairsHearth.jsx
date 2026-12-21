@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { fireEnabled } from './fireplaceFire.jsx'
 import { flicker } from './fireCore.js'
 import PairsCat from './PairsCat.jsx'
@@ -131,9 +131,20 @@ function Fire({ sceneSounds }) {
   return <canvas className="pairs-fire" width={222} height={666} ref={ref} aria-hidden="true" />
 }
 
+// Match the painting's max() dimensions in pairs.css. The 41/40 entrance
+// scale needs whole device pixels on both axes to avoid a cold raster stall.
+// Only the entrance depends on this choice. Resizing must not restart it.
+function canZoomOnEntry() {
+  const { innerWidth: w, innerHeight: h, devicePixelRatio: dpr } = window
+  const width = Math.max(w, 1.64 * h) * dpr
+  const height = Math.max(h, .49 * w) * dpr
+  return width % 40 === 0 && height % 40 === 0
+}
+
 export default memo(function PairsHearth({ catRef, sceneSounds }) {
+  const [zoom] = useState(canZoomOnEntry)
   return (
-    <div className="pairs-hearth">
+    <div className={zoom ? 'pairs-hearth' : 'pairs-hearth fade-only'}>
       {fireEnabled && <Fire sceneSounds={sceneSounds} />}
       {!steady && bulbs.map(([x, y, r], i) => (
         <i key={i} className="pairs-bulb" style={{

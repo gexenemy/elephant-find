@@ -245,7 +245,7 @@ export default function RewardCard({ open, prepare, total, onClose, sceneSounds,
     bell={sceneSounds.postcardBell} firstArt={art} pairsArt={pairsArt} reduce={reduce} onFlight={onFlight} />
 }
 
-function PostcardPlayback({ card, art, second, bell, onFlight }) {
+function PostcardPlayback({ card, art, second, bell, onFlight, onLanded }) {
   const [phase, setPhase] = useState('turning')
   const { layers } = art
   // The town must be empty from the first glimpse of the face. If the
@@ -261,6 +261,19 @@ function PostcardPlayback({ card, art, second, bell, onFlight }) {
     }, () => { if (active) setPhase('done') })
     return () => { active = false }
   }, [card, layers, second, canFly])
+  // The invitation can unlock before or after the turn. Only this playback
+  // knows when the sky has actually faded, including on repeat openings.
+  useEffect(() => {
+    if (!second || phase === 'turning' || phase === 'playing') return
+    // A print without cutouts still gets time for the handwriting after the turn.
+    let timer
+    if (phase === 'writing') timer = setTimeout(() => onLanded(true), 6000)
+    else onLanded(true)
+    return () => {
+      clearTimeout(timer)
+      onLanded(false)
+    }
+  }, [second, phase, onLanded])
   if (phase === 'done') return null
   const playing = phase === 'playing'
   function finishFlight() {
@@ -417,15 +430,20 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
   const card = useRef(null)
   const tilt = useRef(null)
   const playButton = useRef(null)
+  const meetButton = useRef(null)
+  const autoPlayFocus = useRef(!!saved)
   const [second, setSecond] = useState(unlocked && !saved)
   const returning = !!saved
   const resume = saved && (saved.moves > 0 || saved.open.length > 0)
   const art = second ? pairsArt : firstArt
   const waiting = !art.print
   const tower = useRef(null)
+  const [landed, setLanded] = useState(false)
   const [lit, setLit] = useState(false)
   const [offer, setOffer] = useState(false)
-  const invite = second && !!onMeet && offer
+  const readyForWish = second && !waiting && !!onMeet
+  const showLight = readyForWish && (reduce || landed)
+  const invite = showLight && offer
   useEffect(() => {
     if (waiting) return
     // Count a visible face, not a pending image, preview shortcut or a win on the board.
@@ -437,30 +455,37 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
     return () => { active = false }
   }, [waiting, second, onShown, reduce])
 
-  const readyForWish = second && !waiting && !!onMeet
   useEffect(() => {
-    if (!readyForWish) return
-    let active = true
+    if (!showLight) return
     let light, title
-    const flight = card.current.querySelector('.flight-sky')?.getAnimations()
-      .find(a => a.animationName === 'flight-paper')
     function illuminate() {
-      if (!active) return
       setLit(true)
       if (!document.hidden) bells.answer([14, 21, 26], {}, .16)
       title = setTimeout(() => setOffer(true), 1450)
     }
-    if (flight) flight.finished.then(illuminate, () => {})
-    else light = setTimeout(illuminate, reduce ? 2000 : 6000)
+    if (reduce) light = setTimeout(illuminate, 2000)
+    else illuminate()
     return () => {
-      active = false
       clearTimeout(light)
       clearTimeout(title)
       setLit(false)
       setOffer(false)
       bells.stop()
     }
-  }, [readyForWish, reduce, bells])
+  }, [showLight, reduce, bells])
+
+  useLayoutEffect(() => {
+    // Follow the primary action only if the player kept our initial focus.
+    if (invite && autoPlayFocus.current && document.activeElement === playButton.current) {
+      meetButton.current.focus({ preventScroll: true })
+    }
+  }, [invite])
+
+  useLayoutEffect(() => {
+    if (reduce && tilt.current) {
+      for (const prop of ['--rx', '--ry', '--gx', '--gy']) tilt.current.style.removeProperty(prop)
+    }
+  }, [reduce])
 
   const leave = useCallback(() => {
     if (!second || !onMeet || !tower.current) return onClose()
@@ -527,7 +552,7 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
       <div className="reward-title" aria-live="polite">
         {invite ? <span className="wish-title">Кажется, пора загадывать желание…</span> : <span>{title}</span>}
       </div>
-      <div className="reward-stage" onMouseMove={onMove} onMouseLeave={onLeave}>
+      <div className="reward-stage" onMouseMove={reduce ? undefined : onMove} onMouseLeave={reduce ? undefined : onLeave}>
         <div className="reward-tilt" ref={tilt}>
           <div className="reward-card reward-paper" ref={card}>
             <div className="reward-face reward-front">
@@ -535,7 +560,8 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
                 alt={second ? 'С Новым годом! Слон верхом на горном козле летит над зимним городом' :
                   'С Новым годом! Среди еловых ветвей слон верхом на горном козле держит жёлтый флаг'} />
               {!reduce && (!returning || second) &&
-                <PostcardPlayback key={second} card={card} art={art} second={second} bell={bell} onFlight={onFlight} />}
+                <PostcardPlayback key={second} card={card} art={art} second={second} bell={bell}
+                  onFlight={onFlight} onLanded={setLanded} />}
               {!reduce && returning && !second && art.layers.current?.images &&
                 <PostcardMoment returning bell={bell} layers={art.layers} />}
               {readyForWish && <i ref={tower} className={lit ? 'wish-tower lit' : 'wish-tower'} aria-hidden="true" />}
@@ -559,15 +585,18 @@ function Greeting({ total, onClose, saved, unlocked, onPairs, bell, firstArt, pa
       </div>
       <div className="reward-actions" onAnimationEnd={event => {
         if (event.target === event.currentTarget && document.activeElement === document.body) {
-          playButton.current.focus({ preventScroll: true })
+          autoPlayFocus.current = !invite
+          const primary = invite ? meetButton : playButton
+          primary.current.focus({ preventScroll: true })
         }
       }}>
-        <button onClick={leave} className={invite ? 'primary wish-button' : undefined}>
+        <button ref={meetButton} onClick={leave} className={invite ? 'primary wish-button' : undefined}>
           {invite ? 'Встретить Новый год' : 'В комнату'}
         </button>
         {!second && <button onClick={() => window.location.reload()}>Искать заново</button>}
         {switchCard}
-        <button className={invite ? 'reward-pairs' : 'primary reward-pairs'} ref={playButton} autoFocus={returning} onClick={onPairs}>
+        <button className={invite ? 'reward-pairs' : 'primary reward-pairs'} ref={playButton} autoFocus={returning}
+          onBlur={() => { autoPlayFocus.current = false }} onClick={onPairs}>
           <svg width="23" height="21" viewBox="0 0 26 24" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
             <path d="M8 20 2 6l9-4 1 3" />
