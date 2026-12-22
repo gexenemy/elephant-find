@@ -1,0 +1,111 @@
+.medal-feed {
+  position: fixed; z-index: 28;
+  left: calc(var(--room-inset) + 1.15em); bottom: clamp(72px, 10.6vh, 105px);
+  font: clamp(13px, 1.3vw, 20px)/1.15 var(--test-font, Georgia), serif;
+  pointer-events: none; user-select: none;
+}
+.medal-notice {
+  position: relative; display: flex; align-items: center;
+  width: max-content; max-width: min(23em, 100vw - 2.4em);
+  min-height: 4.65em; color: #fff1c8; text-shadow: 0 2px 3px #001312;
+  --gilt: linear-gradient(155deg, #fff4ad, #cd822a 19%, #ffeb94 40%, #a34a08 62%, #ffe478 83%, #c37e29);
+  animation: medal-life 3.6s ease both;
+}
+.medal-plaque {
+  box-sizing: border-box; margin-left: 2em; padding: .56em 1.35em .62em 3.5em;
+  border: 2px solid transparent; border-radius: .8em 2.4em 2.4em .8em;
+  background:
+    linear-gradient(172deg, #1d645a, #093737 52%, #052427) padding-box,
+    var(--gilt) border-box;
+  box-shadow: inset 0 0 0 3px #052d2c, inset 0 0 0 4px #f7cb664f, 0 2px 0 #5e2904, 0 .28em .68em #1d0705aa;
+}
+.medal-plaque span {
+  display: flex; align-items: center; gap: .55em;
+  font-size: .9em; color: #ffcf69; text-shadow: 0 1px 2px #321500;
+}
+.medal-plaque span::after {
+  content: ''; flex: 1; height: .58em;
+  background: linear-gradient(90deg, #e99731aa, #ffe287);
+  clip-path: polygon(0 42%, calc(100% - .55em) 42%, calc(100% - .29em) 0, 100% 50%,
+    calc(100% - .29em) 100%, calc(100% - .55em) 58%, 0 58%);
+}
+.medal-plaque strong { display: block; font-size: 1.15em; margin-top: .13em; text-wrap: balance; }
+.medal-pin {
+  position: absolute; left: 0; top: 50%; margin-top: -2.35em;
+  width: 4.7em; aspect-ratio: 1;
+  filter: drop-shadow(0 .22em .16em #22070098);
+}
+.medal-pin::before, .medal-pin::after {
+  content: ''; position: absolute; top: 69%; left: 18%; width: 29%; height: 53%;
+  background: linear-gradient(90deg, #740908, #e84c2a 12%, #ffca60 14% 18%, #ad190f 20%, #7d0904 79%, #eb932e 82% 86%, #83100a 88%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 77%, 0 100%); transform: rotate(17deg);
+}
+.medal-pin::after { left: 53%; transform: rotate(-17deg); }
+.medal-face {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden;
+  display: grid; place-items: center; border-radius: 50%; border: .19em solid transparent;
+  background: radial-gradient(circle at 44% 15%, #c94d1a, #8b1610 58%, #500906) padding-box, var(--gilt) border-box;
+  box-shadow: 0 0 0 1px #ffdf71, 0 .12em 0 .06em #8e3b0a, inset 0 0 .54em #3d0805;
+}
+.medal-face::before {
+  content: ''; position: absolute; inset: .24em; border: 1px dashed #ffdc72a6; border-radius: 50%;
+}
+.medal-face .secret-emblem { width: 81%; filter: drop-shadow(0 .13em .07em #39060398); }
+@keyframes medal-life {
+  0%, 100% { opacity: 0; }
+  7%, 89% { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .medal-pin { animation: medal-pin .52s cubic-bezier(.2,.8,.24,1) both; }
+  @keyframes medal-pin {
+    from { transform: scale(.58) rotate(-17deg); }
+    62% { transform: scale(1.08) rotate(4deg); }
+    to { transform: none; }
+  }
+  .medal-plaque { animation: medal-unfold .4s .11s cubic-bezier(.19,.75,.22,1) both; }
+  @keyframes medal-unfold {
+    from { transform: translateX(-1.3em); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  .medal-face::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(112deg, transparent 26%, #fff8cc91 47%, #fffce5a1 51%, transparent 66%);
+    animation: medal-polish .64s .43s ease-out both;
+  }
+  @keyframes medal-polish { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  .medal-pin i {
+    position: absolute; z-index: 2; top: -10%; right: 3%; width: 27%; height: 37%;
+    background: #fff9b4; clip-path: polygon(50% 0, 59% 40%, 100% 50%, 59% 60%, 50% 100%, 41% 60%, 0 50%, 41% 40%);
+    animation: medal-spark .82s .66s ease-in-out both;
+  }
+  .medal-pin i:nth-of-type(2) { width: 17%; height: 22%; top: 15%; right: -3%; animation-delay: .85s; }
+  .medal-pin i:nth-of-type(3) { width: 22%; height: 29%; top: 52%; left: -7%; animation-delay: .3s; }
+  @keyframes medal-spark {
+    0%, 100% { transform: scale(0) rotate(-22deg); opacity: 0; }
+    42% { transform: scale(1); opacity: 1; }
+  }
+}
+/* Keep the same animation time when another layer takes over the room. */
+.medal-feed:is([data-paused], [data-away]), .viewport:has(.fpanel.open) .medal-feed {
+  visibility: hidden; --medal-play: paused;
+}
+.medal-notice, .medal-plaque, .medal-pin, .medal-pin i, .medal-face::after {
+  animation-play-state: var(--medal-play, running);
+}
+@media (orientation: portrait) {
+  .medal-feed { bottom: max(14vh, 92px); left: 50%; transform: translateX(-50%); }
+}
+/* Cropping the floor brings the train right up to the controls. Borrow the
+   counter's corner until the medal fades, so the tracks stay visible. */
+@media (min-aspect-ratio: 19/10), (orientation: landscape) and (max-height: 530px) {
+  .medal-feed {
+    font-size: clamp(12px, 1.14vw, 17px);
+    top: calc(max(0px, (100vh - 56.25vw) / 2) + .8em); bottom: auto;
+  }
+  .medal-plaque { padding-right: 1.2em; padding-left: 3.2em; }
+  .medal-plaque strong { font-size: 1.08em; }
+  .hud-plaque { transition: opacity .16s; }
+  .viewport:has(> .medal-feed:not(:empty, [data-paused], [data-away])):not(:has(.fpanel.open)) .hud-plaque {
+    opacity: 0;
+  }
+}

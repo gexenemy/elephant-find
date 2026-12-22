@@ -13,7 +13,7 @@ const height = Math.max(...rows.map(row => row.bounds[3])) - top
 
 // The books are painted into the room. Keep their animated layer below the 3D clock and plant.
 export default function BookcaseSurprises({ sceneSounds, ref, frame, background, links, journey,
-  openedAt, onUnlock, onInspect }) {
+  openedAt, onUnlock, onSecret, onInspect }) {
   const canvas = useRef(null)
   const active = useRef(new Map())
   const raf = useRef(0)
@@ -100,6 +100,7 @@ export default function BookcaseSurprises({ sceneSounds, ref, frame, background,
           if (journey.hasKey) return journey.rustle(now) ? 'hit' : 'repeat'
           const index = journey.meet(now, hit.runnerX)
           if (index == null) return 'repeat'
+          if (journey.hasKey) onSecret('fox')
           if (active.current.delete(bookFox)) {
             sceneSounds.stop(2)
             if (links) links.foxAt = -Infinity
@@ -130,7 +131,7 @@ export default function BookcaseSurprises({ sceneSounds, ref, frame, background,
         return 'hit'
       },
     }
-  }, [background, sceneSounds, links, journey, openedAt, onUnlock, onInspect])
+  }, [background, sceneSounds, links, journey, openedAt, onUnlock, onSecret, onInspect])
 
   useLayoutEffect(() => () => {
     if (links) links.foxAt = -Infinity

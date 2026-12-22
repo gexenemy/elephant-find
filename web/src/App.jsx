@@ -29,7 +29,10 @@ import BookcaseSurprises from './BookcaseSurprises.jsx'
 import FoxTraveler from './FoxTraveler.jsx'
 import GoldCabinet from './GoldCabinet.jsx'
 import { createFoxJourney } from './foxJourney.js'
-import { acceptsKey, recordSecret } from './secretShelf.js'
+import { acceptsKey } from './secretShelf.js'
+import { discover, startJournal } from './secretJournal.js'
+import { SecretsButton, SecretsDialog } from './SecretsDialog.jsx'
+import MedalNotices from './MedalNotices.jsx'
 import FoundPanel from './foundPanel.jsx'
 import './fontTest.js' // test: one font for all live text (?font=off = original fonts, Shift+F = next)
 import { pressMitten, roomPointer, showFoundStitch } from './mittenCursor.js'
@@ -113,7 +116,18 @@ export default function App() {
     const side = second ? 'second' : 'first'
     setSeen(prev => prev[side] ? prev : { ...prev, [side]: true })
   }, [])
-  const [secrets, onSecret] = useReducer(recordSecret, [])
+  const [journal, record] = useReducer(discover, undefined, startJournal)
+  const [journalOpen, setJournalOpen] = useState(false)
+  const [readCount, setReadCount] = useState(0)
+  const journalButton = useRef(null)
+  const onSecret = useCallback(id => {
+    if (PREVIEW_FINALE && id === 'midnight') return
+    record(id)
+  }, [])
+  useEffect(() => {
+    // Drop the old persistent collection. Medals now last as long as the elephant cards.
+    try { localStorage.removeItem('finder.discoveries.v1') } catch { /* Storage may be blocked. */ }
+  }, [])
   const [echo] = useState(() => createGarlandEcho(sceneSounds.bells, setTreePlaying, Math.random, onSecret))
   const garland = useRef(null)
   const controlClick = useRef(null)
@@ -264,7 +278,7 @@ export default function App() {
   }, [playingPairs])
   const [started, setStarted] = useState(false) // start screen passed (intro.jsx)
   const { mode, setMode, tactile, hover, links, paws: catPaws, living } = useClickMode(onSecret)
-  const inspecting = !!viewCard || reward
+  const inspecting = !!viewCard || reward || journalOpen
   const inRoom = !!ready && started && !reveal && !inspecting
   const paws = snowEnabled && inRoom && !cardWait ? catPaws : null
   const [sky] = useState(() => ({ play: null, level: 0, time: 0 }))
@@ -382,6 +396,7 @@ export default function App() {
   const total = ready?.targets.length ?? 1
   totalRef.current = total
   const allFound = !!ready && total > 0 && found.length >= total
+  const celebrating = finale === 'playing' || finale === 'greeting'
   // Preview only the clock sequence, without awarding either game or changing the shelf.
   const midnightUnlocked = (PREVIEW_FINALE && seen.second) || canMeetMidnight(allFound, pairsWon, seen)
   const inviteClock = canVisit && midnightUnlocked && finale === 'idle'
@@ -409,7 +424,7 @@ export default function App() {
   }, [canVisit, finale])
   // Give the postcard a few finds' head start, even if the last cards are dismissed quickly.
   const prepareReward = started && (PREVIEW_REWARD || (found.length > 0 && found.length >= total - 4))
-  const canUnlock = acceptsKey(allFound, pairsWon, secrets)
+  const canUnlock = acceptsKey(allFound, pairsWon, journal.shelf)
   useEffect(() => {
     if (!canUnlock) return
     sceneSounds.gold.prepare()
@@ -450,10 +465,16 @@ export default function App() {
     }
   }, [ready, started])
   useEffect(() => {
-    if (!allFound || rewardSeen || reveal || cardWait || viewCard) return
+    if (!allFound || rewardSeen || reveal || cardWait || viewCard || journalOpen) return
     const id = setTimeout(() => setReward(true), 1800) // let the last elephant finish its little show
     return () => clearTimeout(id)
-  }, [allFound, rewardSeen, reveal, cardWait, viewCard])
+  }, [allFound, rewardSeen, reveal, cardWait, viewCard, journalOpen])
+  function toggleJournal() {
+    playControlClick()
+    setReadCount(journal.ids.length)
+    setJournalOpen(!journalOpen)
+    if (journalOpen) requestAnimationFrame(() => journalButton.current?.focus({ preventScroll: true }))
+  }
   return (
     <div className="viewport top">
       <audio ref={music} src={MUSIC_TRACKS[track]} muted={musicMuted} preload="none"
@@ -463,7 +484,7 @@ export default function App() {
           Toggling the layer on entry can force a fresh decode of the entire room. */}
       {(frame.vw < frame.winW || frame.vh < frame.winH) &&
         <div className="backdrop" style={{ backgroundImage: `url(${BG})`, width: frame.winW, height: frame.winH }} />}
-      <div className="stage" inert={!started || reward || !!reveal || !!viewCard}
+      <div className="stage" inert={!started || inspecting || !!reveal}
         style={{ width: frame.vw, height: frame.vh, touchAction: living ? 'pinch-zoom' : undefined }}
         data-tactile={feedback ? '' : undefined} onPointerDown={feedback ? pressStage : undefined}>
         <div className="frame" style={{ left: -frame.ox, top: -frame.oy, width: frame.fw, height: frame.fh }}>
@@ -474,7 +495,8 @@ export default function App() {
           {inRoom &&
             <BookcaseSurprises sceneSounds={sceneSounds} ref={books} frame={frame} background={background} links={links}
               journey={canVisit ? fox : null} openedAt={openedAt}
-              onUnlock={canUnlock ? unlockShelf : null} onInspect={() => setViewCard(goldCard)} />}
+              onUnlock={canUnlock ? unlockShelf : null} onSecret={onSecret}
+              onInspect={() => { onSecret('gold'); setViewCard(goldCard) }} />}
           {/* Keep the room behind cards intact even while the bookcase stops taking clicks. */}
           {ready && started && living && (openedAt === null
             ? <FoxTraveler frame={frame} journey={fox} reduced={!links} sceneSounds={sceneSounds}
@@ -545,19 +567,26 @@ export default function App() {
             </div>
           </div>
         )}
-        {rewardSeen && inRoom && (
+        {(inRoom || journalOpen) && (
           <div className="reward-controls">
-            <button className="game-control pairs-shortcut" type="button" aria-label="Найди пару" title="Найди пару"
-              onClick={event => { playControlClick(); openPairs(event) }}>
-              <img src={pairsButton} alt="" draggable={false} />
-            </button>
-            <button className="game-control reward-again" type="button" aria-label="Открытка" title="Открытка"
-              onClick={() => { playControlClick(); setReward(true) }}>
-              <img src={postcardButton} alt="" draggable={false} />
-            </button>
+            <SecretsButton ref={journalButton} count={journal.ids.length} unread={readCount < journal.ids.length}
+              disabled={!!cardWait || celebrating || (PREVIEW_REWARD && !rewardSeen)}
+              onClick={toggleJournal} />
+            {rewardSeen && (
+              <>
+                <button className="game-control pairs-shortcut" type="button" aria-label="Найди пару" title="Найди пару"
+                  onClick={event => { playControlClick(); openPairs(event) }}>
+                  <img src={pairsButton} alt="" draggable={false} />
+                </button>
+                <button className="game-control reward-again" type="button" aria-label="Открытка" title="Открытка"
+                  onClick={() => { playControlClick(); setReward(true) }}>
+                  <img src={postcardButton} alt="" draggable={false} />
+                </button>
+              </>
+            )}
           </div>
         )}
-        {compareClicks && started && !reveal && !viewCard && !reward &&
+        {compareClicks && started && !reveal && !inspecting &&
           <ClickComparison mode={mode} onSelect={setMode} />}
         <div className="game-controls">
           <button className="game-control" onClick={toggleMusic} aria-label="Фоновая музыка"
@@ -578,7 +607,9 @@ export default function App() {
         )}
       </div>
       {!found.length && <CardEffectsWarmup />}
-      {ready && <div ref={panelLayer} inert={!started || reward || !!reveal || viewingGold} style={{ display: viewingGold ? 'none' : 'contents' }}>
+      <MedalNotices ids={journal.ids} inset={(frame.winW - frame.vw) / 2}
+        paused={!inRoom || !!cardWait || celebrating || (allFound && !rewardSeen)} />
+      {ready && <div ref={panelLayer} inert={!started || reward || journalOpen || !!reveal || viewingGold} style={{ display: viewingGold ? 'none' : 'contents' }}>
         <FoundPanel found={found} total={total} last={lastFound}
           sceneSounds={started && !reward ? sceneSounds : null}
           pendingIds={[...waitingCards, ...cardsToReveal.map(card => card.id)]}
@@ -593,6 +624,7 @@ export default function App() {
           onDone={finishCardReveal} />
       )}
       {viewCard && <CardViewer key={viewCard.src} card={viewCard} onClose={() => setViewCard(null)} />}
+      {journalOpen && <SecretsDialog journal={journal} onClose={toggleJournal} />}
       {!playingPairs && <FoundFx ref={fx} sceneSounds={sceneSounds} />}
       <RewardCard open={reward} prepare={prepareReward} total={total} onClose={closeReward} unlocked={pairsWon || PREVIEW_PAIRS}
         onShown={seePostcard} onMeet={midnightUnlocked && living ? meetNewYear : null}
