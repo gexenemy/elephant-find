@@ -252,7 +252,7 @@ html, body { overflow: hidden; }
   animation: intro-glow 3.4s ease-in-out infinite; will-change: opacity; }
 .intro-logo { position: relative; display: block; height: min(48vh, 40vw); width: auto; user-select: none;
   filter: drop-shadow(0 0 1.4vh rgba(255,190,80,.4)); animation: intro-float 5s ease-in-out 1.1s infinite; will-change: transform; }
-@keyframes intro-logo-in { from { opacity: 0; transform: translateY(-4vh) scale(.82); } to { opacity: 1; transform: none; } }
+@keyframes intro-logo-in { from { opacity: .4; transform: translateY(-4vh) scale(.82); } to { opacity: 1; transform: none; } }
 @keyframes intro-float { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-0.8vh) rotate(-.4deg); } }
 @keyframes intro-glow { 0%, 100% { opacity: .45; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
 .intro-status { font: 700 clamp(18px, 3.1vh, 34px)/1.2 Georgia, 'Times New Roman', serif; letter-spacing: .02em; margin: .4vh 0 1.2vh;

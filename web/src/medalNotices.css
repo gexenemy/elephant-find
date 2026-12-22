@@ -4,7 +4,7 @@
   font: clamp(13px, 1.3vw, 20px)/1.15 var(--test-font, Georgia), serif;
   pointer-events: none; user-select: none;
 }
-.medal-notice {
+.medal-notice, .medal-sample {
   position: relative; display: flex; align-items: center;
   width: max-content; max-width: min(23em, 100vw - 2.4em);
   min-height: 4.65em; color: #fff1c8; text-shadow: 0 2px 3px #001312;
@@ -47,10 +47,6 @@
   background: radial-gradient(circle at 44% 15%, #c94d1a, #8b1610 58%, #500906) padding-box, var(--gilt) border-box;
   box-shadow: 0 0 0 1px #ffdf71, 0 .12em 0 .06em #8e3b0a, inset 0 0 .54em #3d0805;
 }
-.medal-face::before {
-  content: ''; position: absolute; inset: .24em; border: 1px dashed #ffdc72a6; border-radius: 50%;
-}
-.medal-face .secret-emblem { width: 81%; filter: drop-shadow(0 .13em .07em #39060398); }
 @keyframes medal-life {
   0%, 100% { opacity: 0; }
   7%, 89% { opacity: 1; }

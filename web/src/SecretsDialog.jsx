@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { secrets } from './secretJournal.js'
-import { MedalArt, Sprig } from './SecretArt.jsx'
+import { MedalArt } from './SecretArt.jsx'
 import './secrets.css'
 
 export function SecretsButton({ ref, count, unread, ...props }) {
@@ -29,8 +29,6 @@ export function SecretsButton({ ref, count, unread, ...props }) {
 
 export function SecretsDialog({ journal, onClose }) {
   const [chosen, choose] = useState(journal.ids.at(-1) ?? secrets[0].id)
-  const active = secrets.find(s => s.id === chosen)
-  const opened = journal.ids.includes(chosen)
   const dialog = useRef(null)
   const close = useRef(null)
   useLayoutEffect(() => {
@@ -69,51 +67,61 @@ export function SecretsDialog({ journal, onClose }) {
     <div className="secrets-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <section ref={dialog} className="secrets-dialog" role="dialog" aria-modal="true" tabIndex={-1}
         aria-labelledby="secrets-title" aria-describedby="secrets-count" onKeyDown={navigate}>
-        <div className="secrets-inlay">
-          <Sprig />
-          <Sprig right />
-          <button type="button" ref={close} className="secrets-close" aria-label="Закрыть" onClick={onClose}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
-          </button>
-          <h1 id="secrets-title">Секреты комнаты</h1>
-          <p id="secrets-count">
-            <span>
-              {journal.ids.length === secrets.length
-                ? <>Открыты все <b>{secrets.length}</b> секретов</>
-                : <>Открыто <b>{journal.ids.length}</b> из <b>{secrets.length}</b></>}
-            </span>
-          </p>
-          <div className="secret-medals" role="group" aria-label="Медали">
-            {secrets.map(({ id, label, title }) => {
-              const found = journal.ids.includes(id)
-              return (
-                <button key={id} type="button" className={'secret-medal' + (found ? ' is-found' : '')}
-                  aria-pressed={chosen === id} aria-controls="secret-detail"
-                  aria-label={found ? title + ', открыто' : label + ', подсказка'}
-                  onClick={() => choose(id)}>
-                  <span className="secret-coin">
-                    <MedalArt id={id === 'gold' && !found ? 'key' : id} />
-                    <span className="secret-seal">
-                      <svg aria-hidden="true" viewBox="0 0 24 24">
-                        {found
-                          ? <path d="M4 13L9 18L20 6" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-                          : <><rect x="4" y="10" width="16" height="12" rx="3" fill="currentColor"/>
-                            <path d="M7 11V8A5 5 0 0 1 17 8V11" stroke="currentColor" strokeWidth="3" fill="none"/>
-                            <path stroke="#44301e" strokeWidth="3" strokeLinecap="round" d="M12 15v2"/></>}
-                      </svg>
-                    </span>
-                  </span>
-                  <span className="secret-label">{label}</span>
-                </button>
-              )
-            })}
-          </div>
-          <div id="secret-detail" aria-live="polite" aria-atomic="true">
-            <h2>{opened ? active.title : 'Подсказка'}</h2>
-            <p>{opened ? active.story : active.hint}</p>
-          </div>
-        </div>
+        <SecretAlbum journal={journal} chosen={chosen} choose={choose} close={close} onClose={onClose} />
       </section>
+    </div>
+  )
+}
+
+// The loading screen paints a two-tile sample without mounting the dialog,
+// moving focus or changing the player's journal.
+export function SecretAlbum({ journal, chosen, choose, close, onClose, entries = secrets }) {
+  const active = secrets.find(s => s.id === chosen)
+  const opened = journal.ids.includes(chosen)
+  return (
+    <div className="secrets-inlay">
+      <button type="button" ref={close} className="secrets-close" aria-label="Закрыть" onClick={onClose}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+      </button>
+      <h1 id="secrets-title">Секреты комнаты</h1>
+      <p id="secrets-count">
+        <span>
+          {journal.ids.length === secrets.length
+            ? <>Открыты все <b>{secrets.length}</b> секретов</>
+            : <>Открыто <b>{journal.ids.length}</b> из <b>{secrets.length}</b></>}
+        </span>
+      </p>
+      <div className="secret-medals" role="group" aria-label="Медали">
+        {entries.map(({ id, label, title }) => {
+          const found = journal.ids.includes(id)
+          return (
+            <button key={id} type="button" className={'secret-medal' + (found ? ' is-found' : '')}
+              aria-pressed={chosen === id} aria-controls="secret-detail"
+              aria-label={found ? title + ', открыто' : label + ', подсказка'}
+              onClick={choose && (() => choose(id))}>
+              <span className="secret-coin">
+                <MedalArt id={id === 'gold' && !found ? 'key' : id} />
+                <span className="secret-seal" aria-hidden="true">
+                  {found
+                    ? <svg viewBox="0 0 24 24"><path d="M4 13L9 18L20 6" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    : <svg viewBox="0 0 24 24">
+                        <path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#fff1a7" strokeWidth="2.8"/>
+                        <rect x="4" y="9" width="16" height="13" rx="3" fill="#ffce55"/>
+                        <path fill="#432509" d="M11 19v-2.8a2.1 2.1 0 1 1 2 0V19Z"/>
+                      </svg>}
+                </span>
+              </span>
+              <span className="secret-label">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div id="secret-detail" aria-live="polite" aria-atomic="true">
+        <div key={chosen}>
+          <h2>{opened ? active.title : 'Подсказка'}</h2>
+          <p>{opened ? active.story : active.hint}</p>
+        </div>
+      </div>
     </div>
   )
 }

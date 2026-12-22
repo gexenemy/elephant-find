@@ -180,28 +180,6 @@ function bird(ctx, dip, wing, chirp, blink) {
   ctx.restore()
 }
 
-function feather(ctx, t, reduced) {
-  const u = Math.min(1, Math.max(0, (t - LEAVE - .2) / 2.22))
-  if (!u) return
-  const v = reduced ? 1 : u
-  ctx.save()
-  ctx.globalAlpha = ease(u * 5)
-  ctx.translate(147 + 54 * v + Math.sin(v * Math.PI * 3) * 14, 391 + 114 * v - Math.sin(v * Math.PI * 4) * 4)
-  ctx.rotate(-.12 + .8 * (1 - v) * Math.sin(v * 12))
-  if (v === 1) {
-    ctx.fillStyle = '#301220af'
-    ctx.beginPath()
-    ctx.ellipse(0, 3, 14, 2.2, 0, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  paint(ctx, gradient(ctx, -3, -7, 1, 4, '#ff9150', '#b10925'),
-    'M-11 0Q-8 -7 -1 -7L-4 -4L1 -7Q9 -7 15 -4Q10 -3 8 0L8 -2L5 2L1 3L3 0L-2 4Q-7 4 -11 0')
-  paint(ctx, '#ffa363', 'M-10 -1Q-7 -7 -1 -7Q-8 -4 -10 -1M-3 -2L5 -6L0 -2M1 -3L10 -5L6 -3')
-  paint(ctx, '#ffdaa1', 'M-16 3Q-4 -4 13 -4Q-3 -3 -15 4')
-  if (!reduced) sparkle(ctx, 6, -3, 4 * Math.max(0, 1 - Math.abs(t - 8.19) * 3.1))
-  ctx.restore()
-}
-
 export function paintWindow(canvas, t, reduced) {
   const ctx = canvas.getContext('2d', software)
   ctx.setTransform(2, 0, 0, 2, -220, -700)
@@ -243,5 +221,4 @@ export function paintWindow(canvas, t, reduced) {
     }
     ctx.restore()
   }
-  feather(ctx, t, reduced)
 }

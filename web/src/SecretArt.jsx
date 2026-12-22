@@ -1,4 +1,12 @@
-// Enamel miniatures. The locked medals use the same engraving as the coloured ones.
+// The same 4×3 sheet supplies the album and the in-game medal. The last
+// row includes the closed cabinet's key and its hidden reward separately.
+const paintings = [
+  'highFive', 'bullfinch', 'aurora', 'train',
+  'song', 'echo', 'feed', 'midnight',
+  'fox', 'key', 'gold',
+]
+
+// Always keep a legible miniature behind the image, including while offline.
 const motifs = {
   highFive: <>
     <path fill="#ed9849" d="M25 67Q27 59 38 51Q50 36 62 51Q76 61 76 70Q74 82 59 77Q50 74 40 77Q22 82 25 67Z"/>
@@ -82,32 +90,13 @@ const motifs = {
 }
 
 export function MedalArt({ id }) {
+  const tile = paintings.indexOf(id)
   return (
-    <svg className="secret-emblem" viewBox="0 0 100 100" aria-hidden="true"
-      strokeLinejoin="round" strokeLinecap="round">
-      {motifs[id]}
-    </svg>
-  )
-}
-
-// A pair of holly sprigs frame the title like the greenery on the room counter.
-export function Sprig({ right = false }) {
-  return (
-    <svg className={'secret-sprig' + (right ? ' right' : '')} viewBox="0 0 158 90" aria-hidden="true">
-      <defs>
-        <linearGradient id={right ? 'leaf-r' : 'leaf-l'} x1="0" x2=".45" y1="0" y2="1">
-          <stop stopColor="#9bba40"/><stop offset=".48" stopColor="#437220"/><stop offset=".5" stopColor="#2c591d"/><stop offset="1" stopColor="#102d19"/>
-        </linearGradient>
-      </defs>
-      {[0, 27, -29, 71, 109].map((angle, i) => <g key={angle} transform={`translate(39 33) rotate(${angle}) scale(${[1,.74,.72,.68,.59][i]})`}>
-        <path fill={right ? 'url(#leaf-r)' : 'url(#leaf-l)'} stroke="#1b3510" strokeWidth="1.4"
-          d="M0 0Q15-4 23-22Q40-11 60-19Q74-7 99 0Q78 3 66 17Q50 11 31 22Q25 10 0 0"/>
-        <path fill="none" stroke="#d7bb52" opacity=".7" d="M0 0L91 0M25 0L43-11M35 0L55 10M57 0L71-6"/>
-      </g>)}
-      {[[26,33],[46,26],[43,45]].map(([x,y])=><g key={x}>
-        <circle cx={x} cy={y} r="11" fill="#770f08"/><circle cx={x-1} cy={y-2} r="9" fill="#cd3114"/>
-        <circle cx={x-4} cy={y-5} r="3" fill="#ffbd72"/>
-      </g>)}
-    </svg>
+    <span className="secret-art" aria-hidden="true"
+      style={{ '--art-x': (tile % 4) * 100 / 3 + '%', '--art-y': Math.floor(tile / 4) * 50 + '%' }}>
+      <svg className="secret-emblem" viewBox="0 0 100 100" strokeLinejoin="round" strokeLinecap="round">
+        {motifs[id]}
+      </svg>
+    </span>
   )
 }

@@ -262,7 +262,8 @@ export function CardEffectsWarmup() {
         <b>Слон найден!</b><span>1 из 12</span>
       </div>
       <div className="card-preview">
-        <div className="card-rays" />
+        {/* Paint the large masked rays separately from the initial shadows. */}
+        {side === 'back' && <div className="card-rays" />}
         <div className="card-stage">
           <div className="card-wrap">
             <CardFaces card={warmupCard} src="ui/intro_icon.webp" showBack={side === 'back'} />

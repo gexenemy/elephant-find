@@ -1,6 +1,6 @@
 // Feet in painting pixels. The real gift hides the lower part of the
 // second pose. The last one sits inside the bend in the train track.
-const shelf = { x: 1811, y: 490, scale: .88, facing: 1 }
+const shelf = { x: 1872, y: 490, scale: .88, facing: 1 }
 const places = [
   shelf,
   { x: 196, y: 659, scale: 1.14, facing: 1 },

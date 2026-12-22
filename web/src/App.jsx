@@ -33,6 +33,7 @@ import { acceptsKey } from './secretShelf.js'
 import { discover, startJournal } from './secretJournal.js'
 import { SecretsButton, SecretsDialog } from './SecretsDialog.jsx'
 import MedalNotices from './MedalNotices.jsx'
+import SecretEffectsWarmup from './SecretEffectsWarmup.jsx'
 import FoundPanel from './foundPanel.jsx'
 import './fontTest.js' // test: one font for all live text (?font=off = original fonts, Shift+F = next)
 import { pressMitten, roomPointer, showFoundStitch } from './mittenCursor.js'
@@ -554,7 +555,7 @@ export default function App() {
         {ready && started && <CottagePicture sceneSounds={sceneSounds} frame={frame} links={links} />}
         {canVisit && midnightUnlocked &&
           <MidnightWish frame={frame} phase={finale} tower={tower} />}
-        {!ready && <div className="loading">Загрузка сцены…</div>}
+        {!introEnabled && !ready && <div className="loading">Загрузка сцены…</div>}
         {ready && (
           <div className="hud hud-plaque" title={`Найдено слонов: ${found.length} из ${total}`}>
             <img src="ui/hud_counter.webp" alt="" draggable={false} />
@@ -606,7 +607,10 @@ export default function App() {
           </div>
         )}
       </div>
-      {!found.length && <CardEffectsWarmup />}
+      {/* Use the last stretch of the progress bar, after the room's shaders and
+          textures. With no intro, keep priming immediately as before. */}
+      {(!introEnabled || ready) && !found.length && <CardEffectsWarmup />}
+      {introEnabled && !ready && <SecretEffectsWarmup />}
       <MedalNotices ids={journal.ids} inset={(frame.winW - frame.vw) / 2}
         paused={!inRoom || !!cardWait || celebrating || (allFound && !rewardSeen)} />
       {ready && <div ref={panelLayer} inert={!started || reward || journalOpen || !!reveal || viewingGold} style={{ display: viewingGold ? 'none' : 'contents' }}>

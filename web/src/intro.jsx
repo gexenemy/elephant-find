@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 
 /**
  * Start screen: «Новогодняя охота на слонов».
@@ -16,6 +17,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
  */
 const Q = new URLSearchParams(window.location.search)
 export const introEnabled = Q.get('intro') !== '0'
+if (introEnabled) {
+  preload('ui/intro_logo.webp', { as: 'image' })
+  preload('ui/webtech-logo.svg', { as: 'image' })
+}
 // ?introDemo=1: a slow fake download (8 s) + unpacking (3 s) instead of the real one - to look at the bar
 const DEMO = Q.get('introDemo') === '1'
 
@@ -29,7 +34,26 @@ const DL = 0.85 // share of the bar for downloading the scene file
 const UNPACK = 0.97 // where the bar glides to while the scene is unpacked (it gets there slowly, on the compositor)
 const UNPACK_TIME = 7 // s
 
+// The first paint on Intel UHD is expensive even for almost transparent layers.
+// Let the visible intro go first. Neither the loader nor its controls wait for this.
+function useIntroFrames(count) {
+  const [elapsed, setElapsed] = useState(!introEnabled)
+  useEffect(() => {
+    if (!introEnabled) return
+    let remaining = count, frame
+    const tick = () => {
+      if (--remaining > 0) frame = requestAnimationFrame(tick)
+      else setElapsed(true)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [count])
+  return elapsed
+}
+
 export default function Intro({ ready, onStart }) {
+  // Prime the button after the first intro paint, independently of scene readiness.
+  const prepareButton = useIntroFrames(6)
   const [shown, setShown] = useState(introEnabled)
   const [leaving, setLeaving] = useState(false)
   const [done, setDone] = useState(false)
@@ -155,7 +179,8 @@ export default function Intro({ ready, onStart }) {
           </div>
         </div>
         <div className="intro-start-slot">
-          <button className={done ? 'intro-start' : 'intro-start-prep'} disabled={!done} inert={!done} onClick={start}>
+          <button className={done ? 'intro-start' : 'intro-start-prep'} hidden={!prepareButton && !done}
+            disabled={!done} inert={!done} onClick={start}>
             Начать
           </button>
         </div>

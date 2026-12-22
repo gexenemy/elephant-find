@@ -26,16 +26,24 @@ export default function MedalNotices({ ids, paused, inset }) {
           onAnimationEnd={event => {
             if (event.target === event.currentTarget) setNext(next + 1)
           }}>
-          <div className="medal-plaque">
-            <span>Новая медаль</span>
-            <strong>{secrets.find(secret => secret.id === id).title}</strong>
-          </div>
-          <div className="medal-pin" aria-hidden="true">
-            <div className="medal-face"><MedalArt id={id} /></div>
-            <i /><i /><i />
-          </div>
+          <MedalArtwork id={id} />
         </div>
       )}
     </div>
+  )
+}
+
+export function MedalArtwork({ id }) {
+  return (
+    <>
+      <div className="medal-plaque">
+        <span>Новая медаль</span>
+        <strong>{secrets.find(secret => secret.id === id).title}</strong>
+      </div>
+      <div className="medal-pin" aria-hidden="true">
+        <div className="medal-face"><MedalArt id={id} /></div>
+        <i /><i /><i />
+      </div>
+    </>
   )
 }

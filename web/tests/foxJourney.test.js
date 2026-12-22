@@ -6,12 +6,12 @@ import { createFoxChimes } from '../src/foxChimes.js'
 test('the first visit waits for a book press and then stays catchable without a time limit', () => {
   const fox = createFoxJourney()
   assert.equal(fox.view(0), null)
-  assert.equal(fox.hit(1803, 455, 20), false)
+  assert.equal(fox.hit(1864, 455, 20), false)
   fox.run(23)
   assert.equal(fox.view(21).wait, 2)
-  assert.equal(fox.hit(1803, 455, 21), false)
-  assert.equal(fox.hit(1803, 455, 1600), true)
-  assert.equal(fox.hit(1881, 455, 1600), false)
+  assert.equal(fox.hit(1864, 455, 21), false)
+  assert.equal(fox.hit(1864, 455, 1600), true)
+  assert.equal(fox.hit(1811, 455, 1600, 20), false) // Even touch misses the old spot above the candle.
   assert.equal(fox.hit(1742, 455, 1600, 20), false)
   assert.equal(fox.meet(1600), 0)
 })
@@ -38,7 +38,7 @@ test('tapping the spines again calls the hidden fox without moving him back or s
   assert.equal(fox.rustle(2), true)
   assert.equal(fox.rustle(2.2), false)
   assert.equal(fox.view(2).call, 0)
-  assert.equal(fox.hit(1803, 455, 7), false)
+  assert.equal(fox.hit(1864, 455, 7), false)
   assert.equal(fox.hit(1083, 612, 7), false)
   assert.equal(fox.hit(184, 614, 7), true)
   assert.equal(fox.hasKey, false)
@@ -47,7 +47,7 @@ test('tapping the spines again calls the hidden fox without moving him back or s
 test('each step commits immediately, even when a card opens during the farewell', () => {
   const fox = createFoxJourney()
   fox.run(0)
-  const heads = [[1803, 455], [184, 614], [1083, 612], [726, 683]]
+  const heads = [[1864, 455], [184, 614], [1083, 612], [726, 683]]
   for (const [step, point] of heads.entries()) {
     const now = step * 3 + 1
     assert.equal(fox.traveling, true)

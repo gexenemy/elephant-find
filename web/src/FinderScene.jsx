@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
 import { GLB_URL, SceneLoader, reportProgress } from './sceneLoader.js'
+import { compileRoom } from './compileRoom.js'
 import { applyBlenderCamera } from './blenderCamera.js'
 import { gameRoot, isTreeCanopy, params, prepareHybrid, prepareScene } from './sceneSetup.js'
 import { interactiveRoot, setupSnowGlobes } from './snowGlobe.js'
@@ -329,7 +330,7 @@ export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws
     const compile = async () => {
       if (!gl.compileAsync) return false
       try {
-        await Promise.all([gl.compileAsync(gltf.scene, camera), outlines.compileMask()])
+        await Promise.all([compileRoom(gl, gltf.scene, camera, () => cancelled), outlines.compileMask()])
         return true
       } catch (error) {
         console.warn('Scene compilation failed', error)
@@ -355,8 +356,10 @@ export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws
       if (texs.size) uploadFrame = requestAnimationFrame(uploadAvailable)
     }
     const warmUp = async () => {
-      const early = gltf.imagesReady && compile()
-      if (early) {
+      // Both loaders have the materials now. Overlap compilation with texture
+      // uploads even when the GLB was decoded in full (Vite and stream fallback).
+      const compilation = compile()
+      if (gltf.imagesReady) {
         // Keep the final imagesReady barrier, including download and decode failures.
         uploadFrame = requestAnimationFrame(uploadAvailable)
         try { await gltf.imagesReady }
@@ -368,7 +371,7 @@ export default function FinderScene({ sceneSounds, onTreePlaying, catHeart, paws
         if (texs.size) await new Promise(resolve => setTimeout(resolve, 0))
       }
       if (cancelled) return
-      const compiled = await (early ?? compile())
+      const compiled = await compilation
       if (cancelled) return
       if (compiled) {
         try { outlines.warmMask() }

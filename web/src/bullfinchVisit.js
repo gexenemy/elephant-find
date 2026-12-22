@@ -2,7 +2,7 @@
 export const LAND = 2.12
 export const LEAVE = 5.85
 export const HOME = 7.48
-export const END = 8.55
+export const END = HOME + .27 // Last glints on the picture fade out.
 
 export function ease(t) {
   t = Math.max(0, Math.min(1, t))
